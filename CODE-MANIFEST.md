@@ -4,6 +4,44 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 3 — Accountability cases, identities and dashboard (awaiting CI/dev validation)**
+- A pinned `legislators-historical.json` reference resolves GovTrack person
+  IDs for former members to Bioguide IDs (exact ID match only; manual overrides
+  require a documented note). Accountability reconciliation refuses to run
+  until it is loaded.
+- Records get stable case IDs from a content fingerprint: the first pin is the
+  reviewed baseline, and later revisions keep IDs only for identical records or
+  reviewed manifest links in `app/accountability_review.py`. Duplicate, split,
+  unreviewed, unmatched and manually withheld records are counted but never
+  served. `python -m app.accountability_report` lists them for operators.
+- Migration `0020` adds the intake, identity and case tables.
+  `/api/accountability/cases` (filters by member, topic, outcome, status and
+  year), `/coverage` and a member-profile block serve published records only.
+  The `/accountability` dashboard and the profile section show source text,
+  consequence timelines and the no-guilt caveat. The section is now Live.
+- A record with no resolved/unresolved tag is published as "status not stated
+  by source" instead of guessing. Dev confirmation of coverage sums remains
+  open. No local execution, staging, commits or deployment were performed.
+
+**Step 3 — Accountability intake foundation (superseded by the entry above)**
+- Added a bounded, pinned GovTrack CC0 source intake and private revision
+  snapshot storage. Exact GovTrack-to-Bioguide matches are distinguished from
+  unmapped and ambiguous IDs; no names are matched and no historical roster
+  records are invented. The source has no durable case ID, so no allegations
+  are published and the Accountability section remains Planned.
+- Consequence dates preserve year/month/day precision with explicit calendar
+  bounds. Existing exact-date normalization remains compatible; numeric
+  month/day/year parsing requires an explicit reviewed-source option.
+- A metadata-only coverage endpoint distinguishes unloaded intake from zero
+  records. Refreshes are tracked, run off the deploy hot path, and recheck a
+  fixed revision daily rather than asserting current news coverage.
+- Stable case mapping, correction/removal review, historical identity
+  reconciliation, and public case views remain open. Campaign Money's
+  remaining completion gates are not closed by moving to Step 3.
+- CI fixtures cover malformed snapshots, precision, replay, identity ambiguity,
+  failed writes and withholding private narratives. No local execution,
+  staging, commits, pushes or deployment were performed.
+
 **2026-11-30 — Frontend dependency audit remediation (awaiting CI)**
 - [Dev CI run 46579027390](https://github.com/esotericlabs-connor/govmap.us/actions/runs/46579027390)
   passed the frontend unit tests, standalone health check, build, and image

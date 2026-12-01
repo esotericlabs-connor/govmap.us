@@ -11,6 +11,7 @@ import {
   Section,
   Stat,
 } from "@/components/DetailKit";
+import { AccountabilityCases, AccountabilitySourceNote } from "@/components/AccountabilityCases";
 import { FinanceCard } from "@/components/FinanceCard";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { LocalList } from "@/components/LocalList";
@@ -24,7 +25,7 @@ function seatLabel(m: MemberDetail): string {
 
 /**
  * The full member profile body — identity header, info grid, campaign finance,
- * committees, sponsored bills, and voting record. Shared by the standalone
+ * committees, sponsored bills, voting record, and accountability records. Shared by the standalone
  * profile page (`variant="page"`) and the slide-in blade (`variant="blade"`).
  *
  * The blade is narrower than the viewport-based `sm:`/`lg:` breakpoints assume,
@@ -249,6 +250,26 @@ export function MemberProfileBody({
               }))}
             />
           )}
+        </Section>
+
+        <Section title="Accountability Records" count={member.accountability.total} scroll>
+          {!member.accountability.loaded ? (
+            <EmptyState>Accountability records have not been reconciled for this source revision yet.</EmptyState>
+          ) : member.accountability.cases.length === 0 ? (
+            <EmptyState>No published records for this member in this source.</EmptyState>
+          ) : (
+            <>
+              {member.accountability.total > member.accountability.cases.length && (
+                <p className="mb-3 text-sm text-slate-warm-500">
+                  Showing {member.accountability.cases.length} of {member.accountability.total} records.
+                </p>
+              )}
+              <AccountabilityCases cases={member.accountability.cases} showPerson={false} />
+            </>
+          )}
+          <div className="mt-4">
+            <AccountabilitySourceNote revision={member.accountability.revision} />
+          </div>
         </Section>
       </div>
 

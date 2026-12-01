@@ -12,6 +12,7 @@ from app.db import Base
 # autogenerate and for a complete target_metadata). Add new model modules here;
 # tests/test_migration_safety.py fails if one is missing.
 from app.models import (  # noqa: F401
+    accountability,
     bill,
     campaign_money,
     committee,
@@ -19,6 +20,7 @@ from app.models import (  # noqa: F401
     crosswalk,
     election,
     finance,
+    legislator_identity,
     member,
     pipeline_status,
     source_run,

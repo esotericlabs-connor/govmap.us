@@ -48,6 +48,30 @@ class _NoAliasSafeLoader(yaml.SafeLoader):
         return super().compose_node(parent, index)
 
 
-def load_yaml(body: bytes) -> Any:
-    """``yaml.safe_load`` that also refuses aliases."""
-    return yaml.load(body, Loader=_NoAliasSafeLoader)
+class _UniqueKeySafeLoader(_NoAliasSafeLoader):
+    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict:
+        if not isinstance(node, yaml.MappingNode):
+            raise yaml.constructor.ConstructorError(
+                None, None, "expected a YAML mapping", node.start_mark
+            )
+        mapping = {}
+        for key_node, value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                duplicate = key in mapping
+            except TypeError as exc:
+                raise yaml.constructor.ConstructorError(
+                    None, None, "YAML mapping keys must be hashable", key_node.start_mark
+                ) from exc
+            if duplicate:
+                raise yaml.constructor.ConstructorError(
+                    None, None, "duplicate YAML mapping key", key_node.start_mark
+                )
+            mapping[key] = self.construct_object(value_node, deep=deep)
+        return mapping
+
+
+def load_yaml(body: bytes, *, reject_duplicate_keys: bool = False) -> Any:
+    """``yaml.safe_load`` without aliases; strict mappings for reviewed sources."""
+    loader = _UniqueKeySafeLoader if reject_duplicate_keys else _NoAliasSafeLoader
+    return yaml.load(body, Loader=loader)

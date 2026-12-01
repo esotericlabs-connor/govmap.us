@@ -27,6 +27,7 @@ test("unregistered and prototype names fall back to a daily cadence", () => {
   assert.equal(cadenceHours("fec_candidates"), 24);
   assert.equal(cadenceHours("fec_election_calendar"), 24);
   assert.equal(cadenceHours("fec_candidate_totals"), 24);
+  assert.equal(cadenceHours("govtrack_misconduct"), 24);
   assert.equal(cadenceHours("a_new_source"), 24);
   assert.equal(cadenceHours("constructor"), 24);
   assert.equal(cadenceHours("toString"), 24);

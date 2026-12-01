@@ -392,6 +392,15 @@ def test_source_runs_rejects_invalid_filters_before_querying(
         ("/api/money/candidates/H0CA00001", "sort=unknown"),
         ("/api/bills", "q=" + "x" * 101),
         ("/api/votes", "q=" + "x" * 101),
+        ("/api/accountability/cases", "limit=0"),
+        ("/api/accountability/cases", "limit=101"),
+        ("/api/accountability/cases", "offset=1000001"),
+        ("/api/accountability/cases", "bioguide=a000001"),
+        ("/api/accountability/cases", "topic=misconduct"),
+        ("/api/accountability/cases", "outcome=guilty"),
+        ("/api/accountability/cases", "status=closed"),
+        ("/api/accountability/cases", "year_from=1788"),
+        ("/api/accountability/cases", "year_from=2001&year_to=2000"),
     ],
 )
 def test_public_lists_reject_out_of_range_paging_before_querying(

@@ -104,6 +104,19 @@ JOBS: list[tuple[str, Callable[[], Awaitable[None]], dict]] = [
         REFRESHERS["money_totals"],
         {"trigger": "cron", "hour": 12},
     ),
+    # Historical identity reference: pinned and rarely changing, so weekly; it
+    # runs before the daily accountability reconciliation on that day.
+    (
+        "refresh_legislator_identities",
+        REFRESHERS["legislators_historical"],
+        {"trigger": "cron", "day_of_week": "mon", "hour": 12, "minute": 30},
+    ),
+    # Re-verifies the reviewed pin and re-applies the correction manifest.
+    (
+        "refresh_accountability_intake",
+        REFRESHERS["accountability_intake"],
+        {"trigger": "cron", "hour": 13},
+    ),
     # ZIP→district crosswalk only changes on redistricting — monthly (1st,
     # 06:00 UTC) is generous. The deploy-time refresh_all keeps it warm too.
     (

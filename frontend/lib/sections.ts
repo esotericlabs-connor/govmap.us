@@ -108,13 +108,13 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "accountability",
-    navigationGroup: "planned",
+    navigationGroup: "congress",
     label: "Accountability",
-    href: COVERAGE_HREF,
+    href: "/accountability",
     description: "Sourced misconduct records and their outcomes",
-    keywords: ["accountability", "misconduct", "ethics", "investigations", "allegations"],
+    keywords: ["accountability", "misconduct", "ethics", "investigations", "allegations", "censure", "expulsion"],
     group: "workspace",
-    availability: "planned",
+    availability: "live",
   },
   {
     id: "executive",

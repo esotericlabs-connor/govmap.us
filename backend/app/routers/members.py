@@ -12,6 +12,7 @@ from app.models.finance import MemberFinance
 from app.models.member import Member
 from app.models.vote import Vote, VotePosition
 from app.schemas.member import MemberOut
+from app.services.accountability_cases import member_accountability
 from app.types import MAX_LIST_OFFSET, BioguideId, Chamber
 
 router = APIRouter(prefix="/api/members", tags=["members"])
@@ -126,6 +127,8 @@ async def member_detail(bioguide_id: BioguideId, db: AsyncSession = Depends(get_
         )
     ).all()
 
+    accountability = await member_accountability(db, member.bioguide_id)
+
     return {
         "bioguide_id": member.bioguide_id,
         "first_name": member.first_name,
@@ -208,6 +211,8 @@ async def member_detail(bioguide_id: BioguideId, db: AsyncSession = Depends(get_
             }
             for v in voting
         ],
+        # Same published cases and serializer as /api/accountability/cases.
+        "accountability": accountability.model_dump(mode="json"),
     }
 
 

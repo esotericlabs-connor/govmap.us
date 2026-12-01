@@ -61,6 +61,16 @@ test("campaign money links to the candidate finance workspace", () => {
   assert.equal(money.href, "/money");
 });
 
+test("accountability links to the live records workspace under Congress", () => {
+  const [accountability] = matchSections("misconduct");
+  assert.equal(accountability.id, "accountability");
+  assert.equal(accountability.availability, "live");
+  assert.equal(accountability.href, "/accountability");
+  assert.equal(accountability.navigationGroup, "congress");
+  assert.equal(isWorkspacePath("/accountability"), true);
+  assert.equal(activeSectionId("/accountability", new URLSearchParams("topic=ethics")), "accountability");
+});
+
 test("live sections come before planned ones, even on a weaker match", () => {
   const custom = [
     { ...byId("elections"), id: "planned-x", label: "Data", availability: "planned" },

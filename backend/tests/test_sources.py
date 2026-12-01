@@ -34,9 +34,30 @@ def test_registry_entries_are_well_formed() -> None:
         assert spec.endpoints, name
         assert all(e.url.startswith("https://") for e in spec.endpoints), name
         assert all(path.parent.name == "staging" for path in spec.staging_files), name
-        # Nothing has had its terms of use reviewed yet; a license must never
-        # be asserted without that review.
-        assert spec.rights is None, name
+        # Only the pinned GovTrack dataset has a reviewed rights statement.
+        if name != "govtrack_misconduct":
+            assert spec.rights is None, name
+
+
+def test_govtrack_source_is_pinned_unofficial_and_reconciled() -> None:
+    spec = SOURCES["govtrack_misconduct"]
+    assert spec.auth_env is None
+    assert len(spec.endpoints) == 1
+    assert not spec.endpoints[0].official
+    assert "/87a4a9e72c779f0fd1f755222f771cde23fe9ac9/" in spec.endpoints[0].url
+    assert spec.rights == "CC0-1.0 (dataset only; linked documents retain their own rights)"
+    assert "reconciled" in spec.title
+    assert "accountability_intake" not in refresh.CORE_REFRESHERS
+
+
+def test_historical_identities_are_pinned_and_load_before_reconciliation() -> None:
+    spec = SOURCES["legislators_historical"]
+    assert len(spec.endpoints) == 1
+    assert not spec.endpoints[0].official
+    assert "/141c98ad08b3130d26f95993c4642ced0176f6bf/" in spec.endpoints[0].url
+    names = list(refresh.EXTRA_REFRESHERS)
+    assert names.index("legislators_historical") < names.index("accountability_intake")
+    assert "legislators_historical" not in refresh.CORE_REFRESHERS
 
 
 def test_fec_candidate_catalog_is_registered_as_official_and_keyed() -> None:
