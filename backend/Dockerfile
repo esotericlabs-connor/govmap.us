@@ -10,9 +10,15 @@ WORKDIR /app
 # The pinned base can lag Debian security updates. Enforce a floor rather than
 # an exact version: Debian's mirrors carry only the newest revision, so an
 # exact pin breaks the build as soon as the next update supersedes it. Drop
-# this once a base digest bump ships at least this zlib1g.
+# this once a base digest bump ships at least these package versions.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+    && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin zlib1g \
+    && libc6_version="$(dpkg-query -W -f='${Version}' libc6)" \
+    && { dpkg --compare-versions "$libc6_version" ge '2.41-12+deb13u5' \
+         || { echo "libc6 $libc6_version predates the CVE-2026-5435/CVE-2026-19499 fixes" >&2; exit 1; }; } \
+    && libc_bin_version="$(dpkg-query -W -f='${Version}' libc-bin)" \
+    && { dpkg --compare-versions "$libc_bin_version" ge '2.41-12+deb13u5' \
+         || { echo "libc-bin $libc_bin_version predates the CVE-2026-5435/CVE-2026-19499 fixes" >&2; exit 1; }; } \
     && v="$(dpkg-query -W -f='${Version}' zlib1g)" \
     && { dpkg --compare-versions "$v" ge '1:1.3.dfsg+really1.3.1-1+deb13u1' \
          || { echo "zlib1g $v predates the CVE-2026-76844/CVE-2026-85091 fix" >&2; exit 1; }; } \

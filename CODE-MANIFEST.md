@@ -930,7 +930,7 @@ create.
   compose and Actions. Runtime majors (Python 3.11, Node 24, Postgres 16) are
   excluded from those PRs; changing them is a deliberate platform decision.
 - *Known-vulnerability gates:* `pip-audit --strict` checks runtime and dev
-  requirements. A pinned Grype image scans the three built images and fails
+  requirements. A pinned Grype image scans the four built images and fails
   on any fixable high or critical finding; the fix is a bump, never a
   suppression. The runtime images no longer ship pip/setuptools (backend) or
   npm/npx/corepack/yarn (frontend), and CI asserts that. Bumped fastapi
@@ -1844,7 +1844,7 @@ Adapted from the original end-to-end plan, reordered to prove the pipeline contr
 - **Ruff is pinned via `backend/ruff.toml`.** CI runs an unpinned `pip install ruff`, whose default rule set shifts between releases; without a config, a new ruff version turned the lint red on unchanged code (B008 on every FastAPI `Depends`, UP on Alembic boilerplate, BLE/DTZ on intentional patterns). The config sets a deterministic `select = [E, F, UP, B]`, ignores `B008` (FastAPI idiom), and excludes `migrations/`.
 - **ZIP crosswalk uses HUD (needs `HUD_API_TOKEN`).** Confirmed via directory listing that Census publishes **no** ZCTA↔CD relationship file (`rel2020/zcta520/` pairs ZCTA with county/place/tract/tabblock/cousub only). `zip_crosswalk.py` now uses the authoritative **HUD USPS ZIP→CD crosswalk** (huduser.gov, type 5), token as a Bearer header. Free token from huduser.gov; must also be in the backend `environment:` block (it is: `HUD_API_TOKEN`). Fail-soft without it — `/api/lookup` returns empty and the `/congress` ZIP box shows "couldn't match" until it's set + `refresh zip_districts` runs.
 - **R0 deferred hardening (2026-11-11).** Each needs an operator decision or infrastructure fact first, not just code:
-  - *Supply-chain pinning.* Done in R0 Phase A (2026-11-11): images are pinned by digest, Actions by SHA, and the backend installs and audits a hash-locked `requirements.txt`. What remains is upkeep: review and merge Dependabot's weekly PRs on `dev`, because pins that are never bumped become their own risk. Remove the floors in the backend, backup and database Dockerfiles (zlib, plus libxslt and krb5-libs in the database image) once a base digest bump ships the fixes.
+  - *Supply-chain pinning.* Done in R0 Phase A (2026-11-11): images are pinned by digest, Actions by SHA, and the backend installs and audits a hash-locked `requirements.txt`. What remains is upkeep: review and merge Dependabot's weekly PRs on `dev`, because pins that are never bumped become their own risk. Remove package-version floors once a base digest includes the fixes: backend libc6/libc-bin and zlib1g; frontend zlib1g and PAM; backup zlib and OpenSSL; database zlib, libxslt, krb5-libs, OpenSSL and libxml2.
   - *Trusted-proxy CIDRs.* `TRUSTED_PROXY_CIDRS` must name the PaaS's actual private subnet. A guessed range could trust a neighboring network's forged client IP headers; read the real subnet from the deployment before setting it.
   - *Committee-meeting history.* The meetings table is fully replaced with each chamber's 300 most-recently-updated meetings (`committee_meetings_limit`), so older meetings drop out. Keeping history needs an append/upsert model and a migration (roadmap history lane).
   - *Script/style CSP.* Only `frame-ancestors` is enforced. A full CSP needs per-request nonces (making pages dynamic) plus Cloudflare Turnstile allowances; roll it out report-only first.
