@@ -85,6 +85,20 @@ def test_retry_consumes_budget_before_another_http_attempt(
     assert admission.await_count == 2
 
 
+def test_fec_rate_limit_names_the_gateway_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    response = _Response(429, b'{"error": {"code": "OVER_RATE_LIMIT", "message": "x"}}')
+    response.headers = {"X-RateLimit-Limit": "1000", "X-RateLimit-Remaining": "0"}
+    get = Mock(return_value=response)
+    monkeypatch.setattr(fec_finance._session, "get", get)
+    monkeypatch.setattr(fec_finance.time, "sleep", lambda _: None)
+    with pytest.raises(fec_finance.FecRateLimited) as caught:
+        fec_finance._fec_get("candidates")
+    assert str(caught.value) == (
+        "candidates: HTTP 429 (code=OVER_RATE_LIMIT, limit=1000, remaining=0)"
+    )
+    assert get.call_count == fec_finance._RATE_LIMIT_RETRIES + 1
+
+
 @pytest.mark.parametrize(
     ("client", "fetch"),
     [
