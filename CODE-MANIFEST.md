@@ -1445,7 +1445,14 @@ tests but failed frontend lint and the audit gate; build/typecheck were skipped.
   (lint tooling, dev-only). npm's suggested fix was a downgrade to
   `eslint-config-next@15`, which was rejected. A scoped `overrides` entry pins
   only that consumer's `minimatch` to 11.0.5 (patched); other ESLint packages keep
-  their separate `minimatch@3`. This is a major-version bump for that consumer,
+  their separate `minimatch@3`. The pin was later raised to 11.0.10 after
+  11.0.5 was flagged high by
+  [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
+  (quadratic wildcard compile, `>=11.0.0 <=11.0.6`), plus two moderates
+  ([GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+  [GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75),
+  both `<=11.0.7`); 11.0.10 has identical dependencies and engines.
+  This is a major-version bump for that consumer,
   so passing lint in CI is the compatibility evidence. Remove the
   override once typescript-eslint depends on a patched release.
 - Lint: `app/account/page.tsx` used `<a href="/">` for internal navigation;
