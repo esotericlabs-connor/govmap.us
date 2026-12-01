@@ -157,6 +157,38 @@ rankings or exports remain blocked pending a documented permitted-use review
 of the donation-funded site and all relevant API and fundraising surfaces; a
 public-source attribution alone is insufficient.
 
+The [Campaign Money verification command](../backend/app/verify_campaign_money.py)
+checks one candidate's summary and all its linkage rows against the two official
+archives, requiring both archive hashes to match the loaded snapshot. It does
+not validate effective committee authorization, prove independently reconciled
+financial activity, or count economic contributions. Archive updates are not
+candidate-field mismatches. The two files are published independently.
+
+For the receipt pilot, the [FEC individual-contribution file description](https://www.fec.gov/campaign-finance-data/contributions-individuals-file-description/)
+defines `SUB_ID` as a row ID and limits `TRAN_ID` uniqueness to one committee and
+one report for electronic filings. The file is a subset, not a complete Schedule A
+or receipts ledger. [FEC amendment guidance](https://www.fec.gov/help-candidates-and-committees/filing-amendments/)
+requires electronic amendments of the relevant finance forms to resubmit the
+entire report; paper amendments may omit previously correct lines. Do not
+interpret a missing row as a deletion without evidence of complete replacement.
+Start with one electronic committee, one form and one reporting period. Before
+acquiring receipt-level data, verify the publisher's filing/amendment chain and
+processed-versus-as-filed scope, measure the request and data volume, and decide
+what can be retained under the permitted-use review. Keep unresolved chains,
+memo/earmark duplications, transfers and refunds separate from any verified
+total; do not infer an amendment from the largest `SUB_ID`.
+
+A public OpenFEC `/filings/` metadata sample for committee `C00639591`, cycle
+2026, Form 3, exposes a file number, previous/latest file numbers, an amendment
+chain, form, filing method, and coverage dates. In that sample, pre-general
+filing `2037024` reports $599,703.70 in receipts for October 1–14, 2026, and
+$17,575,300.57 in ending cash, the same ending cash as the sampled candidate
+summary. The period receipts **must not** be compared to the candidate's gross
+cycle receipts. This filing had a one-element amendment chain, so it is a
+baseline for checking dates and filing links, not a test of amendment replay.
+The next pilot needs a verified amended filing pair. No underlying itemized
+filing was downloaded or retained for this check.
+
 ## Identity, dates and resource gates
 
 Before each expansion:

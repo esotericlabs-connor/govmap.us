@@ -8,12 +8,14 @@ from app.schemas.member import CandidateMemberMatchOut
 
 Amount = Annotated[Decimal, Field(max_digits=14, decimal_places=2, allow_inf_nan=False)]
 Office = Literal["H", "S", "P"]
+FecCandidateId = Annotated[str, Field(pattern=r"^[HSP][A-Z0-9]{8}$")]
+FecBulkFinanceCycle = Annotated[int, Field(ge=2000, le=2098, multiple_of=2)]
 
 
 class FecCandidateFinanceRaw(BaseModel):
     """One FEC all-candidates financial summary, not an individual donation."""
 
-    candidate_id: str = Field(pattern=r"^[HSP][A-Z0-9]{8}$")
+    candidate_id: FecCandidateId
     name: str | None = Field(default=None, max_length=200)
     office: Office
     state: str | None = Field(default=None, max_length=2)
@@ -66,7 +68,7 @@ class FecBulkFileRaw(BaseModel):
 
 class FecCampaignMoneySnapshotRaw(BaseModel):
     source: Literal["fec_candidate_totals"]
-    finance_cycle: int = Field(ge=2000, le=2098, multiple_of=2)
+    finance_cycle: FecBulkFinanceCycle
     complete: bool
     candidate_count: int = Field(gt=0)
     linkage_count: int = Field(gt=0)

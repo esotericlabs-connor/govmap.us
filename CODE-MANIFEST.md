@@ -4,6 +4,21 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**2026-11-30 — Campaign Money candidate reconciliation (awaiting CI/dev validation)**
+- A dev-worker command verifies one candidate's stored fields and committee
+  linkage against the official FEC archives. It refuses to compare different
+  archive hashes, checks loaded snapshot metadata, and reads all selected rows
+  consistently without updating finance data or staging. It adds no public
+  endpoint, new upstream dataset, or donor-identifying fields.
+- Independently spot-checked candidate `H8NY15148` in the public 2026 archives:
+  the sampled summary reports $38,029,039.10 in gross receipts through
+  2026-10-14, and the sampled linkage file contains one row for that candidate
+  (`259739`, principal committee `C00639591`). These values describe that
+  downloaded pair only; they are not hard-coded expectations or dev evidence.
+- Added PostgreSQL CI cases for exact amounts, version skew, and changed or
+  missing linkages. Dev confirmation and the broader Campaign Money gates
+  remain open. No local app, tests, builds, or database commands ran.
+
 **2026-11-13 — Theme-aware navigation blade (awaiting CI/dev validation)**
 - The navigation blade and its mobile search now follow the app's Light,
   Dark or System setting instead of always using the fixed dark chrome palette.

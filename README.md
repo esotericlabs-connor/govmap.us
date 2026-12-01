@@ -5,7 +5,9 @@
 <img width="975" height="283" alt="image" src="https://github.com/user-attachments/assets/cb86aa69-3cde-4e54-b2e0-44500704efd0" />
 
 
-A mobile-first web app that makes the entire US federal government easy to understand for everyday Americans. GovMap presents real, verified, public data — who represents you, how they vote, who runs the agencies that govern you, where the money goes, and how a bill moves from introduction through signing through judicial challenge — in a clean, digestible format, extended to the full process of American government.
+"The search engine of the US Government."
+
+Govmap is a comprehensive, modern and mobile-compatible web app that makes the entire US federal, state and local governments easy to understand for orgs, businesses and everyday Americans. GovMap presents real, verified, public data — who represents you, how they vote, who runs the agencies that govern you, where the money goes, and how a bill moves from introduction through signing through judicial challenge — in a clean, digestible format, extended to the full process of American government.
 
 
 > From City Council to Congress.
@@ -18,7 +20,7 @@ with explicit correctness, security and release gates.
 
 ## Mission
 
-Apathy is largely a UX problem. - Govmap.us aims to be a modern, nonpartisan, transparent civic tool that gives every American a clear, real-time view of their entire federal government — who represents them, how they vote, who runs the agencies that govern them, where the money goes, and how laws move through all three branches.
+Govmap.us aims to be a modern, nonpartisan, transparent civic tool that gives every American a clear, real-time view of their entire  government — who represents them, how they vote, who runs the agencies that govern them, where the money goes, and how laws move through all three branches.
 
 ## Critical design principles
 
@@ -369,6 +371,25 @@ It still shares the application's FEC request budget. Its daily job runs at
 `fec_candidate_totals` run, `/status`, and `/money`; an unavailable cycle is
 not a zero-dollar cycle. Do not infer the development scheduler's current
 setting from these documented defaults.
+
+For the first Campaign Money reconciliation check, run this in the deployed
+**development worker**, after a successful `money_totals` refresh:
+
+```sh
+python -m app.verify_campaign_money H8NY15148 --cycle 2026
+```
+
+The command downloads the two public FEC archives using the shared FEC budget.
+It does not replace staging or write campaign-finance records. It compares all
+stored candidate fields and that candidate's committee linkages on one database
+snapshot; success prints the verified row, links, and source hashes. On failure,
+the error distinguishes missing or inconsistent data from archives that have
+changed since the refresh. If the hashes differ, do not compare the amounts
+across versions; use the next successful refresh and check again. In dev, confirm
+the reported revision, date, exact amounts and linkage IDs at
+`/api/money/candidates/H8NY15148?cycle=2026`, and check the display on
+`/money/H8NY15148?cycle=2026`. This verifies one candidate against two files,
+not committee-level totals or receipt amendment lineage.
 
 PostgreSQL records each outbound attempt in a rolling 60-minute window, before
 HTTP starts. The API and worker keep separate shares: `API_*` and `WORKER_*`
