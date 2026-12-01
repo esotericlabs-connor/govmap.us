@@ -19,6 +19,7 @@ from app.models import (  # noqa: F401
     contribution,
     crosswalk,
     election,
+    executive,
     finance,
     legislator_identity,
     member,

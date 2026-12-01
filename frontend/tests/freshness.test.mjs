@@ -105,6 +105,9 @@ test("refresh schedules read in plain language", () => {
   assert.equal(describeCadence("fec_election_calendar"), "Daily");
   assert.equal(describeCadence("fec_candidate_totals"), "Daily");
   assert.equal(describeCadence("zip_districts"), "Monthly");
+  assert.equal(describeCadence("usaspending_agencies"), "Every 7 days");
+  assert.equal(describeCadence("federal_register"), "Daily");
+  assert.equal(describeCadence("congress_nominations"), "Every 6 hours");
   assert.equal(describeCadence("a_new_source"), "Daily");
   // Every registered source gets a phrase, never a raw number of hours.
   for (const source of Object.keys(SOURCE_CADENCE_HOURS)) {

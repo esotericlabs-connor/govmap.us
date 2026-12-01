@@ -90,6 +90,25 @@ def test_fec_candidate_finance_bulk_source_is_official_and_unkeyed() -> None:
     assert spec.staging_files[0].name == "fec_candidate_totals_raw.json"
 
 
+@pytest.mark.parametrize(
+    ("name", "auth_env", "staging"),
+    [
+        ("usaspending_agencies", None, "agencies_raw.json"),
+        ("federal_register", None, "federal_register_raw.json"),
+        ("govinfo_presidential", "GOVINFO_API_KEY", "govinfo_presidential_raw.json"),
+        ("congress_nominations", "CONGRESS_GOV_API_KEY", "nominations_raw.json"),
+    ],
+)
+def test_executive_sources_are_official_and_keyed_as_documented(
+    name: str, auth_env: str | None, staging: str
+) -> None:
+    spec = SOURCES[name]
+    assert spec.auth_env == auth_env
+    assert all(endpoint.official for endpoint in spec.endpoints)
+    assert [path.name for path in spec.staging_files] == [staging]
+    assert name not in {fn.source for fn in refresh.CORE_REFRESHERS.values()}
+
+
 def test_tracking_rejects_an_unregistered_source() -> None:
     async def fn() -> None:
         return None

@@ -45,7 +45,7 @@ The product's signature feature is the **full bill pipeline**: a single timeline
 
 ## Where things stand right now
 
-The project is deliberately being proven on the **federal legislative slice** before it's widened: members, bills, votes, committees, campaign finance and ZIP-to-district lookup, backed by Postgres and source-specific refresh jobs. Production moved to a self-hosted deployment platform on 2026-11-09. Reliability, recovery and environment isolation take priority over expanding the product.
+The project is deliberately being proven on the **federal slice** before it's widened: members, bills, votes, committees, campaign finance and ZIP-to-district lookup, plus the Executive branch's agency budgets, presidential documents and rules, and Senate nominations, backed by Postgres and source-specific refresh jobs. Production moved to a self-hosted deployment platform on 2026-11-09. Reliability, recovery and environment isolation take priority over expanding the product.
 
 Two things are intentionally **on hold**, not forgotten:
 
@@ -292,7 +292,7 @@ project/team configuration that could also affect production:
 | `API_*` / `WORKER_*` `_REQUESTS_PER_HOUR` (runtime) | Defaults (see below) | Defaults; separate source keys keep test off production quotas |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (build) / `TURNSTILE_SECRET_KEY` (runtime) | Paired production widget keys | Separate paired test widget keys, or both empty behind restricted test access |
 | `API_DOCS_ENABLED` (runtime) | `false` (default) | `false`; enable only temporarily for schema inspection, then redeploy with it off |
-| `CONGRESS_GOV_API_KEY`, `FEC_API_KEY`, `HUD_API_TOKEN` | Production credentials | Separate credentials if running keyed refreshes; do not compete for production API quotas |
+| `CONGRESS_GOV_API_KEY`, `FEC_API_KEY`, `GOVINFO_API_KEY`, `HUD_API_TOKEN` | Production credentials | Separate credentials if running keyed refreshes; do not compete for production API quotas |
 
 Build variables require a frontend rebuild, not just a container restart.
 `NEXT_PUBLIC_API_URL` is used by the build-time API rewrite; do not set it to
@@ -432,6 +432,33 @@ intact. GovTrack is a third-party compilation: investigations, settlements and
 resignations do not imply guilt, and `resolved` is not exoneration. One source
 record carries no resolved/unresolved tag; it is shown as "Status not stated by
 source" rather than guessed.
+
+After migration `0021` is deployed, load the Executive branch in the
+**development worker**, not on the static checkout:
+
+```sh
+python -m app.pipelines.refresh agencies federal_register govinfo_presidential nominations
+```
+
+- `agencies` loads USAspending top-tier agencies and their budgetary
+  resources (unkeyed, no shared budget). Weekly, Sundays.
+- `federal_register` loads presidential documents since 2021-01-20 and final
+  and proposed rules since 2025-01-01 (unkeyed). The first run backfills month
+  by month; afterwards it re-sweeps recent months daily and everything weekly.
+- `govinfo_presidential` lists the Compilation of Presidential Documents. It
+  needs `GOVINFO_API_KEY` (a free api.data.gov key) in the worker settings and
+  spends the shared GovInfo budget. Without the key it records "not configured"
+  and the other sources are unaffected. The first run walks the whole
+  collection; later runs only fetch packages modified since the checkpoint.
+- `nominations` loads civilian nominations for `CONGRESS_NUMBER` with
+  `CONGRESS_GOV_API_KEY`, at most `NOMINATIONS_DETAIL_PER_RUN` (default 150)
+  changed nominations per run, so a fresh database clears its backlog over
+  several runs; `/api/executive/overview` reports the remaining backlog.
+
+Federal Register agencies are linked to USAspending agencies only through the
+reviewed crosswalk in `backend/app/executive_review.py`, never by name. Check
+`/executive` and its sources panel, `/status`, and one agency, document and
+nomination detail page. Agency leadership is intentionally not loaded.
 
 PostgreSQL records each outbound attempt in a rolling 60-minute window, before
 HTTP starts. The API and worker keep separate shares: `API_*` and `WORKER_*`
@@ -670,7 +697,7 @@ issues, logs or chat. Rotate one credential at a time, update the protected
 vault and the affected deployment settings, and verify its consumer before
 revoking the old credential when the provider permits overlap.
 
-- Source keys: `CONGRESS_GOV_API_KEY`, `FEC_API_KEY` and `HUD_API_TOKEN`.
+- Source keys: `CONGRESS_GOV_API_KEY`, `FEC_API_KEY`, `GOVINFO_API_KEY` and `HUD_API_TOKEN`.
   Verify an authenticated source refresh after redeploy; an older successful
   database status is not evidence that the replacement key works.
 - Internal operations: rotate `INTERNAL_USER` / `INTERNAL_PASSWORD` together

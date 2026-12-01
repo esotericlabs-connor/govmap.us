@@ -140,6 +140,35 @@ JOBS: list[tuple[str, Callable[[], Awaitable[None]], dict]] = [
         REFRESHERS["backfill_bills"],
         {"trigger": "cron", "minute": "15,45"},
     ),
+    # Agency budgets move with monthly agency reporting; weekly (Sunday) is
+    # ample for cumulative obligations and keeps ~300 calls off weekdays.
+    (
+        "refresh_agencies",
+        REFRESHERS["agencies"],
+        {"trigger": "cron", "day_of_week": "sun", "hour": 5},
+    ),
+    # Federal Register publishes each business day around 06:00 ET; 14:00 UTC
+    # catches the day's issue. A weekly full sweep picks up corrections.
+    (
+        "refresh_federal_register",
+        REFRESHERS["federal_register"],
+        {"trigger": "cron", "hour": 14},
+    ),
+    # Compilation packages post after the Federal Register; incremental by
+    # lastModified, so a daily run is a handful of GovInfo calls.
+    (
+        "refresh_govinfo_presidential",
+        REFRESHERS["govinfo_presidential"],
+        {"trigger": "cron", "hour": 15},
+    ),
+    # Nomination actions post on Senate session days. Every 6 hours at :50
+    # keeps the bounded detail batch clear of the bills (:00/:30) and backfill
+    # (:15/:45) jobs on the shared Congress.gov budget.
+    (
+        "refresh_nominations",
+        REFRESHERS["nominations"],
+        {"trigger": "cron", "hour": "2,8,14,20", "minute": 50},
+    ),
 ]
 
 

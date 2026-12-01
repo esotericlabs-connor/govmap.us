@@ -10,7 +10,7 @@
 
 export type SectionAvailability = "live" | "planned";
 export type SectionGroup = "workspace" | "project";
-export type NavigationGroup = "explore" | "congress" | "elections" | "project" | "planned";
+export type NavigationGroup = "explore" | "congress" | "executive" | "elections" | "project" | "planned";
 
 export type Section = {
   id: string;
@@ -118,13 +118,33 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "executive",
-    navigationGroup: "planned",
+    navigationGroup: "executive",
     label: "Executive · White House & agencies",
-    href: COVERAGE_HREF,
-    description: "Presidential documents, agencies and leadership",
-    keywords: ["executive", "white house", "president", "agencies", "cabinet", "executive orders", "federal register"],
+    href: "/executive",
+    description: "Federal agencies, their budgets and what they publish",
+    keywords: ["executive", "white house", "president", "agencies", "agency", "departments", "budget", "spending", "usaspending"],
     group: "workspace",
-    availability: "planned",
+    availability: "live",
+  },
+  {
+    id: "presidential-documents",
+    navigationGroup: "executive",
+    label: "Presidential documents & rules",
+    href: "/executive/documents",
+    description: "Executive orders, proclamations and agency rules from the Federal Register",
+    keywords: ["executive orders", "proclamations", "memoranda", "federal register", "rules", "regulations", "proposed rules"],
+    group: "workspace",
+    availability: "live",
+  },
+  {
+    id: "nominations",
+    navigationGroup: "executive",
+    label: "Senate nominations",
+    href: "/executive/nominations",
+    description: "Civilian nominations before the Senate this Congress",
+    keywords: ["nominations", "nominees", "appointments", "confirmations", "confirmed", "cabinet", "ambassadors"],
+    group: "workspace",
+    availability: "live",
   },
   {
     id: "judicial",
@@ -191,6 +211,7 @@ export const SECTIONS: readonly Section[] = [
 export const NAVIGATION_GROUPS: readonly { id: Exclude<NavigationGroup, "planned">; label: string }[] = [
   { id: "explore", label: "Explore government" },
   { id: "congress", label: "Congress & legislation" },
+  { id: "executive", label: "White House & agencies" },
   { id: "elections", label: "Elections & campaign money" },
   { id: "project", label: "Sources & GovMap" },
 ];

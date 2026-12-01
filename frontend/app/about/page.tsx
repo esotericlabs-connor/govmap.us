@@ -27,9 +27,9 @@ const FEDERAL: Coverage[] = [
   },
   {
     name: "Executive · The White House & agencies",
-    status: "planned",
+    status: "live",
     what:
-      "The President, Vice President and Cabinet, who runs each department and agency, executive orders from the Federal Register, and where federal money is spent.",
+      "Every federal agency's budget and spending from USAspending, executive orders and other presidential documents, agency rules from the Federal Register, the Compilation of Presidential Documents, and Senate nominations. Who leads each agency is not included yet, because no official machine-readable roster exists.",
   },
   {
     name: "Judicial · The federal courts",
@@ -104,9 +104,11 @@ const PRINCIPLES: { title: string; body: string }[] = [
 ];
 
 const SOURCES: { name: string; use: string }[] = [
-  { name: "Congress.gov (Library of Congress)", use: "Bills, actions, cosponsors and committee meetings" },
+  { name: "Congress.gov (Library of Congress)", use: "Bills, actions, cosponsors, committee meetings and nominations" },
   { name: "Congressional Research Service", use: "Official bill summaries" },
-  { name: "GovInfo (U.S. Government Publishing Office)", use: "Full bill text" },
+  { name: "GovInfo (U.S. Government Publishing Office)", use: "Full bill text and the Compilation of Presidential Documents" },
+  { name: "Federal Register (Office of the Federal Register)", use: "Executive orders, presidential documents and agency rules" },
+  { name: "USAspending.gov (U.S. Treasury)", use: "Federal agencies and their budgets" },
   { name: "Clerk of the House & U.S. Senate", use: "Roll-call votes" },
   { name: "Voteview (UCLA)", use: "Backup source for Senate roll-call votes" },
   { name: "Federal Election Commission", use: "Candidate registrations, federal election dates, campaign finance and itemized contributions" },

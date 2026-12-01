@@ -4,6 +4,30 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 4 — Executive branch: agencies, documents, nominations (awaiting CI/dev validation)**
+- Four new sources, each with a pipeline, normalizer and tracked refresh:
+  USAspending top-tier agencies and budgets (`agencies`, weekly), the Federal
+  Register (`federal_register`, daily, with a weekly full sweep), the GovInfo
+  Compilation of Presidential Documents (`govinfo_presidential`, daily,
+  incremental from a `lastModified` checkpoint, needs `GOVINFO_API_KEY`) and
+  Congress.gov civilian nominations (`nominations`, every 6 hours, bounded by
+  `NOMINATIONS_DETAIL_PER_RUN`). Migration `0021` adds their tables.
+- Agencies are keyed by USAspending's toptier code (3-digit CGAC, or 4-digit
+  FREC where agencies share a CGAC). Federal Register agencies link to them
+  only through the reviewed crosswalk in `app/executive_review.py`; unlinked
+  agencies are shown without a budget rather than matched by name.
+- Federal Register coverage: presidential documents since 2021-01-20, final and
+  proposed rules since 2025-01-01; notices are not collected. Corrections link
+  to the document they correct. Nomination status is derived only from
+  recorded actions; military nominations are skipped.
+- `/api/executive/*` serves the overview, agencies, documents, nominations and
+  compilation. The `/executive` workspace (agency directory and detail,
+  documents, nominations, compilation) is Live, with its own menu group, and
+  the home page shows a live Executive panel.
+- Agency leadership (X5) is deferred and shown as a named gap: no official
+  machine-readable roster of agency heads exists. No local execution, staging,
+  commits or deployment were performed.
+
 **Step 3 — Accountability cases, identities and dashboard (awaiting CI/dev validation)**
 - A pinned `legislators-historical.json` reference resolves GovTrack person
   IDs for former members to Bioguide IDs (exact ID match only; manual overrides
@@ -1784,16 +1808,16 @@ Status: `pilot` = actively being built against right now, `planned` = designed f
 
 | # | Source | Branch/category | Status |
 | --- | --- | --- | --- |
-| 1 | Congress.gov API | Legislative | **pilot** (bills, enrichment, committee meetings) |
+| 1 | Congress.gov API | Legislative | **pilot** (bills, enrichment, committee meetings, civilian nominations) |
 | 2 | unitedstates/congress-legislators | Legislative | **pilot** |
 | 3 | unitedstates/congress (scrapers) | Legislative | planned |
 | 4 | unitedstates/images | Legislative | planned |
 | 5 | FEC API (OpenFEC) | Legislative/Executive | **pilot** (candidate finance totals) |
 | 6 | OpenSecrets bulk data | Legislative | planned |
-| 7 | Federal Register API | Executive | planned |
+| 7 | Federal Register API | Executive | **pilot** (presidential documents, rules, proposed rules) |
 | 8 | SAM.gov Federal Hierarchy API | Executive | planned |
 | 9 | OPM PLUM website | Executive | planned |
-| 10 | USASpending.gov API | Executive | planned |
+| 10 | USASpending.gov API | Executive | **pilot** (top-tier agencies and budgets) |
 | 11 | CourtListener API | Judicial | planned |
 | 12 | Free Law Project judge photos | Judicial | planned |
 | 13 | Census Data API | Geographic | planned |

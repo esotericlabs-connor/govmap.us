@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from sqlalchemy import select
@@ -24,6 +25,7 @@ from app.config import settings
 from app.db import async_session_factory
 from app.models.member import Member
 from app.normalize.accountability import load_accountability
+from app.normalize.agencies import load_agencies
 from app.normalize.bills import normalize_and_load as normalize_bills
 from app.normalize.campaign_money import load_campaign_money
 from app.normalize.committee_meetings import load_committee_meetings
@@ -31,10 +33,14 @@ from app.normalize.committees import load_committees
 from app.normalize.crosswalk import load_crosswalk
 from app.normalize.elections import load_candidates
 from app.normalize.election_calendar import load_calendar
+from app.normalize.executive_common import read_source_state
+from app.normalize.federal_register import load_federal_register
 from app.normalize.finance import load_finance
+from app.normalize.govinfo import load_govinfo_presidential
 from app.normalize.legislator_identities import load_legislator_identities
 from app.normalize.member_sponsored import load_member_sponsored
 from app.normalize.members import normalize_and_load
+from app.normalize.nominations import known_update_dates, load_nominations
 from app.normalize.votes import normalize_and_load as normalize_votes
 from app.normalize.zip_districts import load_zip_districts
 from app.pipelines import (
@@ -42,14 +48,18 @@ from app.pipelines import (
     congress_gov_bills,
     congress_legislators,
     congress_member_sponsored,
+    congress_nominations,
     fec_candidates,
     fec_candidate_totals,
     fec_election_calendar,
     fec_finance,
+    federal_register,
+    govinfo_presidential,
     govtrack_misconduct,
     house_clerk_votes,
     legislators_historical,
     senate_lis_votes,
+    usaspending_agencies,
     voteview_senate_votes,
     zip_crosswalk,
 )
@@ -62,6 +72,7 @@ from app.services.upstream import UpstreamCapacityError, UpstreamUnavailableErro
 logger = logging.getLogger(__name__)
 
 _SEAT_CHANGE_LIST_CAP = 12
+_FR_FULL_SWEEP_AGE = timedelta(days=7)
 
 
 class VoteRefreshIncompleteError(RuntimeError):
@@ -366,6 +377,75 @@ async def refresh_accountability_intake() -> None:
         raise
 
 
+async def refresh_agencies() -> None:
+    """Toptier agency directory with budgetary resources, cumulative obligations
+    and subcomponents from USAspending. Replaces the agency tables."""
+    source = usaspending_agencies.SOURCE_NAME
+    try:
+        result = await asyncio.to_thread(usaspending_agencies.run)
+        count = await load_agencies()
+        status = await _record_batch(source, count, result, "agencies")
+        logger.info("refresh %s: %s (%d agencies)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_federal_register() -> None:
+    """Federal Register agencies plus presidential documents, rules and proposed
+    rules. Recent months daily; the whole window since 2021-01-20 when no full
+    sweep has completed in the last week, so edits and corrections to older
+    documents are picked up."""
+    source = federal_register.SOURCE_NAME
+    try:
+        state = await read_source_state(source)
+        last_sweep = state.full_sweep_at if state else None
+        full_sweep = last_sweep is None or datetime.now(UTC) - last_sweep > _FR_FULL_SWEEP_AGE
+        result = await asyncio.to_thread(partial(federal_register.run, full_sweep=full_sweep))
+        count = await load_federal_register()
+        status = await _record_batch(source, count, result, "documents")
+        logger.info("refresh %s: %s (%d documents, full sweep %s)", source, status, count, full_sweep)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_govinfo_presidential() -> None:
+    """GovInfo Compilation of Presidential Documents package listings changed
+    since the stored checkpoint. Needs GOVINFO_API_KEY; without it the run is
+    recorded as an error naming the missing key."""
+    source = govinfo_presidential.SOURCE_NAME
+    try:
+        state = await read_source_state(source)
+        checkpoint = state.checkpoint if state else None
+        result = await asyncio.to_thread(partial(govinfo_presidential.run, checkpoint=checkpoint))
+        count = await load_govinfo_presidential()
+        status = await _record_batch(source, count, result, "packages")
+        logger.info("refresh %s: %s (%d packages)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_nominations() -> None:
+    """Civilian nominations for the current Congress from Congress.gov. Only new
+    or changed nominations are fetched in detail, a bounded batch per run."""
+    source = congress_nominations.SOURCE_NAME
+    try:
+        known = await known_update_dates(settings.congress_number)
+        result = await asyncio.to_thread(partial(congress_nominations.run, known=known))
+        count = await load_nominations()
+        status = await _record_batch(source, count, result, "nominations")
+        logger.info("refresh %s: %s (%d nominations)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
 async def refresh_backfill_bills() -> None:
     """Rolling enrichment of the sponsored-legislation "stub" bills: each run
     enriches the next batch of not-yet-enriched bills (actions + cosponsors +
@@ -435,6 +515,12 @@ EXTRA_REFRESHERS: dict[str, TrackedRefresh] = {
     "zip_districts": tracked("zip_districts", refresh_zip_districts),
     "committee_meetings": tracked("committee_meetings", refresh_committee_meetings),
     "backfill_bills": tracked("backfill_bills", refresh_backfill_bills),
+    "agencies": tracked(usaspending_agencies.SOURCE_NAME, refresh_agencies),
+    "federal_register": tracked(federal_register.SOURCE_NAME, refresh_federal_register),
+    "govinfo_presidential": tracked(
+        govinfo_presidential.SOURCE_NAME, refresh_govinfo_presidential
+    ),
+    "nominations": tracked(congress_nominations.SOURCE_NAME, refresh_nominations),
 }
 
 # Full registry (deploy core + extras) — the target for a manual `refresh all`.
@@ -455,6 +541,11 @@ _NOT_RETRIED = (
     fec_candidate_totals.CampaignMoneySnapshotIncompleteError,
     govtrack_misconduct.GovTrackSnapshotInvalidError,
     legislators_historical.IdentitySnapshotInvalidError,
+    usaspending_agencies.AgencySnapshotInvalidError,
+    federal_register.FederalRegisterSnapshotInvalidError,
+    govinfo_presidential.GovInfoNotConfiguredError,
+    govinfo_presidential.GovInfoSnapshotInvalidError,
+    congress_nominations.NominationListInvalidError,
 )
 
 
