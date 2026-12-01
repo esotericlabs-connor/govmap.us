@@ -23,6 +23,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.db import async_session_factory
 from app.models.member import Member
+from app.normalize.accountability import load_accountability
 from app.normalize.bills import normalize_and_load as normalize_bills
 from app.normalize.campaign_money import load_campaign_money
 from app.normalize.committee_meetings import load_committee_meetings
@@ -31,6 +32,7 @@ from app.normalize.crosswalk import load_crosswalk
 from app.normalize.elections import load_candidates
 from app.normalize.election_calendar import load_calendar
 from app.normalize.finance import load_finance
+from app.normalize.legislator_identities import load_legislator_identities
 from app.normalize.member_sponsored import load_member_sponsored
 from app.normalize.members import normalize_and_load
 from app.normalize.votes import normalize_and_load as normalize_votes
@@ -44,7 +46,9 @@ from app.pipelines import (
     fec_candidate_totals,
     fec_election_calendar,
     fec_finance,
+    govtrack_misconduct,
     house_clerk_votes,
+    legislators_historical,
     senate_lis_votes,
     voteview_senate_votes,
     zip_crosswalk,
@@ -332,6 +336,36 @@ async def refresh_committee_meetings() -> None:
         raise
 
 
+async def refresh_legislator_identities() -> None:
+    """Pinned historical Bioguide <-> GovTrack reference for former members.
+    Replaces legislator_identities only; never touches the current roster."""
+    source = "legislators_historical"
+    try:
+        result = await asyncio.to_thread(legislators_historical.run)
+        count = await load_legislator_identities()
+        status = await _record_batch(source, count, result, "historical identities")
+        logger.info("refresh %s: %s (%d historical identities)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_accountability_intake() -> None:
+    """Pinned GovTrack revision: store it, then reconcile every record into
+    exactly one published or withheld case (app/accountability_review.py)."""
+    source = "govtrack_misconduct"
+    try:
+        result = await asyncio.to_thread(govtrack_misconduct.run)
+        count = await load_accountability()
+        status = await _record_batch(source, count, result, "reconciled source records")
+        logger.info("refresh %s: %s (%d reconciled records)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
 async def refresh_backfill_bills() -> None:
     """Rolling enrichment of the sponsored-legislation "stub" bills: each run
     enriches the next batch of not-yet-enriched bills (actions + cosponsors +
@@ -379,10 +413,10 @@ CORE_REFRESHERS: dict[str, TrackedRefresh] = {
     "votes": tracked("votes", refresh_votes),
 }
 
-# Heavier / slow-cadence / rate-limited sources kept OFF the deploy hot path:
-# each makes hundreds of third-party calls (and FEC is throttled to ~1000/hr),
-# so running them on every redeploy exhausts API budgets and drags the deploy
-# out. They run on their own scheduler cadence (see app/scheduler.py) and on
+# Heavier / slow-cadence / rate-limited sources kept OFF the deploy hot path.
+# Some make hundreds of third-party calls (FEC is throttled to ~1000/hr);
+# others are bounded snapshots not needed for core deploy readiness.
+# They run on their own scheduler cadence (see app/scheduler.py) and on
 # demand, e.g.:  docker compose exec worker python -m app.pipelines.refresh finance
 # (`backend` instead of `worker` on the legacy single-VM compose).
 # member_sponsored and finance read the legislators staging that refresh_members
@@ -395,6 +429,9 @@ EXTRA_REFRESHERS: dict[str, TrackedRefresh] = {
     "election_candidates": tracked("fec_candidates", refresh_election_candidates),
     "election_calendar": tracked("fec_election_calendar", refresh_election_calendar),
     "money_totals": tracked("fec_candidate_totals", refresh_campaign_money),
+    # Identities first so `refresh all` reconciles against a loaded reference.
+    "legislators_historical": tracked("legislators_historical", refresh_legislator_identities),
+    "accountability_intake": tracked("govtrack_misconduct", refresh_accountability_intake),
     "zip_districts": tracked("zip_districts", refresh_zip_districts),
     "committee_meetings": tracked("committee_meetings", refresh_committee_meetings),
     "backfill_bills": tracked("backfill_bills", refresh_backfill_bills),
@@ -416,6 +453,8 @@ _NOT_RETRIED = (
     fec_candidates.CandidateSnapshotIncompleteError,
     fec_election_calendar.CalendarSnapshotIncompleteError,
     fec_candidate_totals.CampaignMoneySnapshotIncompleteError,
+    govtrack_misconduct.GovTrackSnapshotInvalidError,
+    legislators_historical.IdentitySnapshotInvalidError,
 )
 
 

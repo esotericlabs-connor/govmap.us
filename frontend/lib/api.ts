@@ -171,6 +171,94 @@ export interface MemberDetail {
   sponsored_bills_total: number;
   sponsored_bills: SponsoredBill[];
   voting_record: VotingRecordEntry[];
+  accountability: MemberAccountability;
+}
+
+// --- Accountability (reconciled GovTrack records; withheld text is never sent) ---
+
+export type AccountabilityTopic = "corruption" | "crime" | "elections" | "ethics" | "sexual-harassment-abuse";
+export type AccountabilityOutcome =
+  | "censure" | "confirmation" | "contempt" | "conviction" | "exclusion" | "expulsion"
+  | "fined" | "plea" | "reprimand" | "resignation" | "settlement";
+export type AccountabilitySourceStatus = "resolved" | "unresolved" | "unspecified";
+
+export interface AccountabilityConsequence {
+  date: { value: string; precision: "year" | "month" | "day"; earliest: string; latest: string };
+  body: string | null;
+  action: string | null;
+  text: string | null;
+  links: string[];
+  tags: AccountabilityOutcome[];
+}
+
+export interface AccountabilityCase {
+  case_id: string;
+  person: {
+    bioguide_id: string;
+    name: string;
+    chamber: "house" | "senate" | null;
+    state: string | null;
+    has_profile: boolean;
+  };
+  allegation: string;
+  text: string;
+  topic_tags: AccountabilityTopic[];
+  source_status: AccountabilitySourceStatus;
+  outcome_tags: AccountabilityOutcome[];
+  first_date: string;
+  last_date: string;
+  corrected: boolean;
+  consequences: AccountabilityConsequence[];
+}
+
+/** `loaded` false means the source has not been reconciled yet, so an empty
+ *  list must not be read as "no records". */
+export interface MemberAccountability {
+  loaded: boolean;
+  revision: string;
+  source_updated_at: string;
+  total: number;
+  cases: AccountabilityCase[];
+}
+
+export interface AccountabilityFacet {
+  value: string;
+  count: number;
+}
+
+export interface AccountabilityCaseList {
+  loaded: boolean;
+  revision: string;
+  source_updated_at: string;
+  total: number;
+  published_total: number;
+  limit: number;
+  offset: number;
+  facets: { topics: AccountabilityFacet[]; outcomes: AccountabilityFacet[]; statuses: AccountabilityFacet[] };
+  cases: AccountabilityCase[];
+}
+
+export interface AccountabilityCoverage {
+  source: "govtrack_misconduct";
+  loaded: boolean;
+  revision: string;
+  source_updated_at: string;
+  fetched_at: string | null;
+  source_sha256: string | null;
+  reconciled_at: string | null;
+  previous_revision: string | null;
+  source_records: number;
+  published: number;
+  withheld_review: number;
+  withheld_ambiguous: number;
+  withheld_identity: number;
+  withheld_manual: number;
+  baseline: number;
+  unchanged: number;
+  corrected: number;
+  new: number;
+  removed: number;
+  published_people: number;
 }
 
 export interface BillAction {

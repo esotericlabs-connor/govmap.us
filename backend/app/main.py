@@ -10,6 +10,7 @@ from app.body_limit import BodySizeLimitMiddleware
 from app.config import settings
 from app.logging_setup import setup_file_logging
 from app.routers import (
+    accountability,
     bills,
     campaign_money,
     committees,
@@ -103,6 +104,7 @@ async def upstream_capacity_handler(
 
 
 app.include_router(members.router)
+app.include_router(accountability.router)
 app.include_router(donations.router)
 app.include_router(elections.router)
 app.include_router(campaign_money.router)

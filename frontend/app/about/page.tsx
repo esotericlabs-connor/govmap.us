@@ -55,9 +55,9 @@ const CONGRESS_NEXT: Coverage[] = [
   },
   {
     name: "Accountability",
-    status: "planned",
+    status: "live",
     what:
-      "Sourced records of alleged misconduct by members of Congress and how each case was resolved, matched to the member it concerns.",
+      "GovTrack's documented misconduct cases for members of Congress and their recorded outcomes, matched by GovTrack ID to official Bioguide IDs. Records that cannot be matched or reconciled across source revisions are withheld and counted, not guessed.",
   },
 ];
 

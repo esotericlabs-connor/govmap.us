@@ -211,6 +211,47 @@ Before each expansion:
    API/UI separate. Additive migrations, correction replay and run/checkpoint
    evidence must ship with each new source.
 
+## Accountability: pinned GovTrack cases
+
+Step 3 acquires GovTrack's CC0
+[misconduct dataset](https://github.com/govtrack/misconduct) at reviewed revision
+`87a4a9e72c779f0fd1f755222f771cde23fe9ac9` (2026-11-19). It is a
+third-party compilation, not a government finding or a comprehensive news feed.
+Its `name` field is debugging text; only the numeric `person` identifier may
+join to Bioguide. Missing and ambiguous matches are counted and withheld,
+never filled by name.
+
+Former members are resolved through the pinned historical reference
+`legislators-historical.json` from
+[unitedstates/congress-legislators](https://github.com/unitedstates/congress-legislators)
+at revision `141c98ad08b3130d26f95993c4642ced0176f6bf` (CC0, 32 MiB cap,
+reloaded weekly). It supplies GovTrack-to-Bioguide identities only; it adds no
+public roster or profile pages for historical people. Any manual identity
+override is recorded with a note in `backend/app/accountability_review.py`.
+
+The source has no stable case IDs. Each record is fingerprinted by content; the
+first pinned revision is the reviewed baseline and mints case IDs. Later
+revisions keep a case ID only for byte-identical records or a reviewed
+manifest link; edited, new, duplicate or split records are withheld until
+reviewed, and removals are counted. Coverage reports published, withheld
+(review, ambiguous, identity, manual) and lineage counts per source record.
+Only published records reach `/api/accountability/cases`, member profiles and
+the `/accountability` page; withheld text is never served. One baseline record
+has no resolved/unresolved tag and is labelled as not stated by the source.
+
+The source README at this revision dedicates the dataset to CC0; linked
+articles are not covered by that dedication. Preserve source text as attributed
+data, keep consequence tags distinct from case-status tags, and never interpret
+`resolved` as guilt or exoneration. Year/month dates retain their precision and
+calendar bounds, rather than acquiring invented exact days.
+
+Acquisition is one fixed-URL, non-redirecting HTTPS request per attempt, capped
+at 4 MiB and a 60-second body deadline. It uses no API key or Congress/FEC/
+GovInfo quota. The source-run lock and scheduler prevent overlapping imports;
+there is no crawl or linked-document retrieval. A daily check verifies the
+same pinned revision, not the latest upstream publication. Source revision time
+and retrieval time remain separate. Advancing the pin requires another review.
+
 ## Next data-foundation slice
 
 The next implementation should close existing acquisition gaps before widening

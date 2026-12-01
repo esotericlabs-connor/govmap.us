@@ -7,7 +7,7 @@ in app.scheduler.JOBS; tests/test_sources.py checks that every registered
 source has a refresher and a scheduled job, and the reverse.
 
 `rights` stays None until the source's terms of use have been reviewed and
-recorded; nothing here asserts a license.
+recorded in docs/source-coverage-register.md.
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ from app.pipelines import (
     fec_candidate_totals,
     fec_election_calendar,
     fec_finance,
+    govtrack_misconduct,
     house_clerk_votes,
+    legislators_historical,
     senate_lis_votes,
     voteview_senate_votes,
     zip_crosswalk,
@@ -137,6 +139,23 @@ SOURCES: dict[str, SourceSpec] = {
             ),
             auth_env=None,
             staging_files=(fec_candidate_totals.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name="legislators_historical",
+            title="Pinned historical legislator identities (Bioguide to GovTrack)",
+            publisher="@unitedstates congress-legislators project",
+            endpoints=(Endpoint(legislators_historical.SOURCE_URL, official=False),),
+            auth_env=None,
+            staging_files=(legislators_historical.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name="govtrack_misconduct",
+            title="Pinned GovTrack accountability records (reconciled before publication)",
+            publisher="GovTrack.us (third-party compilation)",
+            endpoints=(Endpoint(govtrack_misconduct.SOURCE_URL, official=False),),
+            auth_env=None,
+            staging_files=(govtrack_misconduct.STAGING_PATH,),
+            rights="CC0-1.0 (dataset only; linked documents retain their own rights)",
         ),
         SourceSpec(
             name="committee_meetings",

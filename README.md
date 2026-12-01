@@ -391,6 +391,48 @@ the reported revision, date, exact amounts and linkage IDs at
 `/money/H8NY15148?cycle=2026`. This verifies one candidate against two files,
 not committee-level totals or receipt amendment lineage.
 
+After migration `0020` is deployed, load Accountability in the **development
+worker**, not on the static checkout, in this order:
+
+```sh
+python -m app.pipelines.refresh legislators_historical
+python -m app.pipelines.refresh accountability_intake
+python -m app.accountability_report
+```
+
+The first command loads the pinned historical legislator reference
+(`unitedstates/congress-legislators` `legislators-historical.json`, 32 MiB cap)
+used only to resolve GovTrack person IDs to Bioguide IDs for former members.
+The second fetches the pinned GovTrack CC0 revision, stores it as an immutable
+intake row and reconciles it in one transaction; it refuses to run before the
+historical reference exists. Neither request is keyed, crawls linked articles
+or spends a Congress/FEC/GovInfo budget. With scheduling enabled, the reference
+reloads Mondays at 12:30 UTC and the reconciliation reruns daily at 13:00 UTC.
+The report prints counts plus every withheld or status-unspecified record for
+operator review; it is console-only and never served.
+
+Check `/api/accountability/coverage`: `loaded` must be `true`, and `published`
+plus the four `withheld_*` counts must equal `source_records`; likewise
+`baseline + unchanged + corrected + new` (counted per source record). Records
+are matched by GovTrack ID only, never by name. A record is withheld when its
+person is not exactly one Bioguide ID, when its case identity is ambiguous
+(duplicate or split records), when it is new or edited in a later revision
+without review, or when listed in the manual withhold list. Withheld text is
+never returned. `/accountability` and the member profile read the same
+published rows.
+
+The first pinned revision is the reviewed baseline. Advancing the GovTrack pin
+requires a code change: review the report, then record links, approvals,
+withholds or identity overrides in `backend/app/accountability_review.py`
+(each with a short note) so corrected records keep their case IDs; unreviewed
+new or edited records stay withheld. A fresh install pinned to a later revision
+withholds everything until reviewed. A changed body under a stored revision is
+refused, and malformed input fails the refresh with the prior reconciliation
+intact. GovTrack is a third-party compilation: investigations, settlements and
+resignations do not imply guilt, and `resolved` is not exoneration. One source
+record carries no resolved/unresolved tag; it is shown as "Status not stated by
+source" rather than guessed.
+
 PostgreSQL records each outbound attempt in a rolling 60-minute window, before
 HTTP starts. The API and worker keep separate shares: `API_*` and `WORKER_*`
 prefixed `CONGRESS_REQUESTS_PER_HOUR` (defaults 1000 / 3500),
