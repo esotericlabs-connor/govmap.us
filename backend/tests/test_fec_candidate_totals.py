@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import Mock, call
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import delete, event, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.config import settings
@@ -28,6 +28,7 @@ from app.normalize import campaign_money as normalizer
 from app.pipelines import fec_candidate_totals as pipeline
 from app.routers.campaign_money import candidate_money_detail, list_candidate_money
 from app.schemas.campaign_money import CommitteeLinkOut, FecBulkFileRaw, FecCampaignMoneySnapshotRaw
+from app.verify_campaign_money import CandidateVerificationError, main, verify_candidate
 
 
 def _summary(
@@ -282,6 +283,21 @@ def test_normalizer_rejects_a_modified_snapshot_before_loading(
         asyncio.run(normalizer.load_campaign_money(staging))
 
 
+@pytest.mark.parametrize(
+    "args",
+    [["not-a-candidate", "--cycle", "2026"], ["H0CA00001", "--cycle", "2025"]],
+)
+def test_candidate_verification_rejects_invalid_scope_before_acquisition(
+    monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    download = Mock()
+    monkeypatch.setattr(pipeline, "_download", download)
+    with pytest.raises(SystemExit) as caught:
+        main(args)
+    assert caught.value.code == 2
+    download.assert_not_called()
+
+
 _needs_postgres = pytest.mark.skipif(
     not os.environ.get("TEST_DATABASE_URL"), reason="isolated CI PostgreSQL only"
 )
@@ -293,6 +309,80 @@ _TABLES = [
     CampaignMoneyCoverage.__table__,
     ElectionCandidate.__table__,
 ]
+
+
+@_needs_postgres
+def test_candidate_verification_checks_exact_fields_and_all_scoped_linkages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    staging = tmp_path / "money.json"
+    candidate_id = "H0CA00001"
+    _mock_files(
+        monkeypatch, staging, _summary(),
+        "\n".join([_link(), _link(linkage_id=102), _link("C00000002", linkage_id=101)]),
+    )
+    pipeline.run()
+    before_audit = staging.read_bytes()
+    source = pipeline.fetch_snapshot(2026)
+    assert staging.read_bytes() == before_audit
+
+    async def scenario() -> None:
+        engine = create_async_engine(os.environ["TEST_DATABASE_URL"])
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        monkeypatch.setattr(normalizer, "async_session_factory", factory)
+        try:
+            async with engine.begin() as connection:
+                await connection.run_sync(lambda sync: Base.metadata.create_all(sync, tables=_TABLES))
+            await normalizer.load_campaign_money(staging)
+            async with factory() as session:
+                result = await verify_candidate(session, source, candidate_id)
+                assert result.candidate.receipts == Decimal("123456789012.34")
+                assert result.candidate.coverage_end == date(2026, 10, 14)
+                assert [row.linkage_id for row in result.linkages] == [100, 102]
+                assert result.summary_sha256 == source.summary_file.sha256
+                assert result.linkage_sha256 == source.linkage_file.sha256
+
+            changed_archive = source.model_copy(
+                update={"linkage_file": source.linkage_file.model_copy(update={"sha256": "0" * 64})}
+            )
+            async with factory() as session:
+                with pytest.raises(CandidateVerificationError, match="archive hashes differ"):
+                    await verify_candidate(session, changed_archive, candidate_id)
+
+            async with factory.begin() as session:
+                await session.execute(
+                    update(CandidateFinanceSummary)
+                    .where(CandidateFinanceSummary.candidate_id == candidate_id)
+                    .values(receipts=Decimal("123456789012.35"))
+                )
+            async with factory() as session:
+                with pytest.raises(CandidateVerificationError, match="field mismatch: receipts"):
+                    await verify_candidate(session, source, candidate_id)
+
+            await normalizer.load_campaign_money(staging)
+            async with factory.begin() as session:
+                await session.execute(
+                    update(CandidateCommitteeLink)
+                    .where(CandidateCommitteeLink.linkage_id == 102)
+                    .values(designation="A")
+                )
+            async with factory() as session:
+                with pytest.raises(CandidateVerificationError, match="linkage 102 differs"):
+                    await verify_candidate(session, source, candidate_id)
+
+            async with factory.begin() as session:
+                await session.execute(
+                    delete(CandidateCommitteeLink).where(CandidateCommitteeLink.linkage_id == 102)
+                )
+            async with factory() as session:
+                with pytest.raises(CandidateVerificationError, match="linkage IDs differ"):
+                    await verify_candidate(session, source, candidate_id)
+        finally:
+            async with engine.begin() as connection:
+                await connection.run_sync(lambda sync: Base.metadata.drop_all(sync, tables=_TABLES))
+            await engine.dispose()
+
+    asyncio.run(scenario())
 
 
 @_needs_postgres

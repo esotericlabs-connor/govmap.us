@@ -4,6 +4,31 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**2026-11-30 — Frontend dependency audit remediation (awaiting CI)**
+- [Dev CI run 46579027390](https://github.com/esotericlabs-connor/govmap.us/actions/runs/46579027390)
+  passed the frontend unit tests, standalone health check, build, and image
+  scan. The frontend dependency audit alone failed.
+- Updated ESLint's development-only `cross-spawn` lockfile entry from `7.0.6`
+  to `7.1.0`, the first fixed 7.x release for
+  [CVE-2026-137199](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+  The new version fits ESLint's existing range and has the same dependency
+  requirements. The full npm audit gate remains unchanged.
+
+**2026-11-30 — Campaign Money candidate reconciliation (awaiting CI/dev validation)**
+- A dev-worker command verifies one candidate's stored fields and committee
+  linkage against the official FEC archives. It refuses to compare different
+  archive hashes, checks loaded snapshot metadata, and reads all selected rows
+  consistently without updating finance data or staging. It adds no public
+  endpoint, new upstream dataset, or donor-identifying fields.
+- Independently spot-checked candidate `H8NY15148` in the public 2026 archives:
+  the sampled summary reports $38,029,039.10 in gross receipts through
+  2026-10-14, and the sampled linkage file contains one row for that candidate
+  (`259739`, principal committee `C00639591`). These values describe that
+  downloaded pair only; they are not hard-coded expectations or dev evidence.
+- Added PostgreSQL CI cases for exact amounts, version skew, and changed or
+  missing linkages. Dev confirmation and the broader Campaign Money gates
+  remain open. No local app, tests, builds, or database commands ran.
+
 **2026-11-13 — Theme-aware navigation blade (awaiting CI/dev validation)**
 - The navigation blade and its mobile search now follow the app's Light,
   Dark or System setting instead of always using the fixed dark chrome palette.
@@ -915,7 +940,7 @@ create.
   compose and Actions. Runtime majors (Python 3.11, Node 24, Postgres 16) are
   excluded from those PRs; changing them is a deliberate platform decision.
 - *Known-vulnerability gates:* `pip-audit --strict` checks runtime and dev
-  requirements. A pinned Grype image scans the three built images and fails
+  requirements. A pinned Grype image scans the four built images and fails
   on any fixable high or critical finding; the fix is a bump, never a
   suppression. The runtime images no longer ship pip/setuptools (backend) or
   npm/npx/corepack/yarn (frontend), and CI asserts that. Bumped fastapi
@@ -1829,7 +1854,7 @@ Adapted from the original end-to-end plan, reordered to prove the pipeline contr
 - **Ruff is pinned via `backend/ruff.toml`.** CI runs an unpinned `pip install ruff`, whose default rule set shifts between releases; without a config, a new ruff version turned the lint red on unchanged code (B008 on every FastAPI `Depends`, UP on Alembic boilerplate, BLE/DTZ on intentional patterns). The config sets a deterministic `select = [E, F, UP, B]`, ignores `B008` (FastAPI idiom), and excludes `migrations/`.
 - **ZIP crosswalk uses HUD (needs `HUD_API_TOKEN`).** Confirmed via directory listing that Census publishes **no** ZCTA↔CD relationship file (`rel2020/zcta520/` pairs ZCTA with county/place/tract/tabblock/cousub only). `zip_crosswalk.py` now uses the authoritative **HUD USPS ZIP→CD crosswalk** (huduser.gov, type 5), token as a Bearer header. Free token from huduser.gov; must also be in the backend `environment:` block (it is: `HUD_API_TOKEN`). Fail-soft without it — `/api/lookup` returns empty and the `/congress` ZIP box shows "couldn't match" until it's set + `refresh zip_districts` runs.
 - **R0 deferred hardening (2026-11-11).** Each needs an operator decision or infrastructure fact first, not just code:
-  - *Supply-chain pinning.* Done in R0 Phase A (2026-11-11): images are pinned by digest, Actions by SHA, and the backend installs and audits a hash-locked `requirements.txt`. What remains is upkeep: review and merge Dependabot's weekly PRs on `dev`, because pins that are never bumped become their own risk. Remove the floors in the backend, backup and database Dockerfiles (zlib, plus libxslt and krb5-libs in the database image) once a base digest bump ships the fixes.
+  - *Supply-chain pinning.* Done in R0 Phase A (2026-11-11): images are pinned by digest, Actions by SHA, and the backend installs and audits a hash-locked `requirements.txt`. What remains is upkeep: review and merge Dependabot's weekly PRs on `dev`, because pins that are never bumped become their own risk. Remove package-version floors once a base digest includes the fixes: backend libc6/libc-bin and zlib1g; frontend zlib1g and PAM; backup zlib and OpenSSL; database zlib, libxslt, krb5-libs, OpenSSL and libxml2.
   - *Trusted-proxy CIDRs.* `TRUSTED_PROXY_CIDRS` must name the PaaS's actual private subnet. A guessed range could trust a neighboring network's forged client IP headers; read the real subnet from the deployment before setting it.
   - *Committee-meeting history.* The meetings table is fully replaced with each chamber's 300 most-recently-updated meetings (`committee_meetings_limit`), so older meetings drop out. Keeping history needs an append/upsert model and a migration (roadmap history lane).
   - *Script/style CSP.* Only `frame-ancestors` is enforced. A full CSP needs per-request nonces (making pages dynamic) plus Cloudflare Turnstile allowances; roll it out report-only first.

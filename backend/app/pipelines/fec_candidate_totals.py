@@ -262,8 +262,8 @@ def snapshot_revision(
     ).hexdigest()
 
 
-def run() -> BatchResult:
-    cycle = settings.fec_cycle
+def fetch_snapshot(cycle: int) -> FecCampaignMoneySnapshotRaw:
+    """Fetch and validate the official file pair without writing staging."""
     if not 2000 <= cycle <= 2098 or cycle % 2:
         raise ValueError("FEC bulk finance cycle must be an even year from 2000 through 2098")
     suffix = f"{cycle % 100:02d}"
@@ -271,7 +271,7 @@ def run() -> BatchResult:
     linkage_body, linkage_file = _download(cycle, f"ccl{suffix}.zip")
     candidates = _candidate_rows(_archive_text(summary_body, f"weball{suffix}.txt"))
     linkages = _linkage_rows(_archive_text(linkage_body, "ccl.txt"), cycle)
-    snapshot = FecCampaignMoneySnapshotRaw(
+    return FecCampaignMoneySnapshotRaw(
         source=SOURCE_NAME,
         finance_cycle=cycle,
         complete=True,
@@ -284,15 +284,19 @@ def run() -> BatchResult:
         candidates=candidates,
         linkages=linkages,
     )
+
+
+def run() -> BatchResult:
+    snapshot = fetch_snapshot(settings.fec_cycle)
     write_json_atomic(STAGING_PATH, snapshot.model_dump(mode="json"))
     logger.info(
         "%s: staged %d candidate summaries and %d linkages for cycle %d",
         SOURCE_NAME,
-        len(candidates),
-        len(linkages),
-        cycle,
+        snapshot.candidate_count,
+        snapshot.linkage_count,
+        snapshot.finance_cycle,
     )
-    return BatchResult(total=len(candidates), succeeded=len(candidates), failed=0)
+    return BatchResult(total=snapshot.candidate_count, succeeded=snapshot.candidate_count, failed=0)
 
 
 if __name__ == "__main__":
