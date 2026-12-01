@@ -4,6 +4,16 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**2026-11-30 — Frontend dependency audit remediation (awaiting CI)**
+- [Dev CI run 46579027390](https://github.com/esotericlabs-connor/govmap.us/actions/runs/46579027390)
+  passed the frontend unit tests, standalone health check, build, and image
+  scan. The frontend dependency audit alone failed.
+- Updated ESLint's development-only `cross-spawn` lockfile entry from `7.0.6`
+  to `7.1.0`, the first fixed 7.x release for
+  [CVE-2026-137199](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+  The new version fits ESLint's existing range and has the same dependency
+  requirements. The full npm audit gate remains unchanged.
+
 **2026-11-30 — Campaign Money candidate reconciliation (awaiting CI/dev validation)**
 - A dev-worker command verifies one candidate's stored fields and committee
   linkage against the official FEC archives. It refuses to compare different
