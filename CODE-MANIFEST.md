@@ -4,6 +4,50 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 7 — Dev/prod data parity: complete bill list, complete roll calls, nomination catch-up, deploy-time fill (awaiting CI/dev validation)**
+- Why: two environments running the same code reported different counts
+  (measures, roll calls, nominations) because each count depended on when its
+  database was created and how many bounded runs it had seen. Every fix below
+  makes the stored data converge on the publisher's, regardless of database age.
+- **Measures.** The bills table held the union of the sponsored-legislation
+  index (current members only) and the newest-updated enriched bills, so a bill
+  whose sponsor had left office appeared only if it happened to be updated
+  recently. New source `congress_bill_index` (pipeline
+  `app/pipelines/congress_bill_index.py`, normalizer
+  `app/normalize/bill_index.py`, refresher `bill_index`, daily 04:05 UTC) pulls
+  the complete `GET /bill/{congress}` list (one call per 250 bills) and upserts
+  index rows through the sponsored-legislation upsert, so it never overwrites
+  enriched detail. Offset pages can shift during the crawl, so the leading pages
+  are re-read until they reach bills updated before the crawl began; a run that
+  still holds fewer unique bills than the list reports is recorded `partial`.
+  No migration: the rows fit the existing `bills` columns.
+- **Roll calls.** Each chamber pulled only the newest `VOTES_LIMIT`, so
+  coverage of the session depended on how long the database had been running.
+  The House Clerk, Senate LIS and Voteview pulls now fetch every roll call of
+  the configured session that is not yet stored (`known_vote_numbers`), plus
+  the newest `VOTES_LIMIT` re-pulled for corrections.
+- **Nominations.** Detail was fetched for 150 changed nominations per 6-hour
+  run, and a run that hit the Congress.gov budget mid-batch kept nothing. One
+  refresh now repeats batches while a backlog remains, up to
+  `NOMINATIONS_MAX_BATCHES_PER_RUN` (default 4, in both PaaS services and the
+  legacy compose), loading each batch before the next. A budget stop after a
+  loaded batch ends the run normally; the backlog continues next run.
+- **Deploy-time fill.** The worker, once its schedule starts, runs every source
+  that has never completed a fully successful run (trigger `startup`), so a new
+  database or a newly added source (such as the bill list) fills without a
+  manual command. `python -m app.pipelines.refresh bootstrap` is the one-time
+  complete fill: every source in registry order, with nominations drained to
+  an empty backlog, waiting out the request budget (one wait capped at an hour,
+  six consecutive waits without progress at most).
+- **Elections & accountability card.** No code change: the panel renders
+  unconditionally on the home page, so an environment without it is serving a
+  frontend build older than Step 6. Redeploy it from the current release and
+  compare the `/health` commit SHAs of both services.
+- Tests cover the roll-call selection, the bill-list crawl and catch-up, the
+  nomination batch loop and budget handling, the bootstrap and startup
+  selection, and the worker cancelling its catch-up on shutdown.
+  No local execution, commits or deployment were performed.
+
 **Step 6 — Federal closeout: integration and gap register (awaiting CI/dev validation)**
 - No new sources. Every federal section is reachable from each entry point:
   the footer gains a "Government" column (Executive, Judicial, Elections,
@@ -1986,7 +2030,7 @@ Adapted from the original end-to-end plan, reordered to prove the pipeline contr
 - **DNS not yet configured** for the `app.` subdomain split. `frontend/middleware.ts` assumes `app.govmap.us` resolves to the same deployment as `govmap.us` — that DNS record (and matching `cloudflared` routing) needs to exist before the split works in production.
 - **The `/congress` map is a computed seat-chart, not geographic.** `CongressCartogram` draws one dot per member (a hemicycle) because congressional-district geometry can't be generated or downloaded on the static build box. The geographic upgrade — real district polygons — is deferred; when built it must stay self-contained (serve simplified geometry from our own API or a committed asset, **never** per-visitor third-party map tiles/tracking).
 - **Campaign finance needs `FEC_API_KEY`.** `fec_finance.py` (OpenFEC candidate totals) is fail-soft: without a free DATA.gov key it records a non-fatal error and the member page shows no finance section. The key must be **both** in the VM `.env` **and** wired into the backend `environment:` block in `docker-compose.yml` (a value in `.env` alone is only used for `${...}` substitution — it isn't injected into the container automatically; same as `CONGRESS_GOV_API_KEY`). Topline totals + the Form 3 receipts breakdown (0009) and **named itemized donors** via on-demand Schedule A caching (0010, Increment 4b) are now built. **Donor _industries_** (CRP industry codes via OpenSecrets, own key/attribution — kept a separate taxonomy from NAICS per AGENTS.md) remain the next finance step.
-- **Deploy runs CORE sources only.** `python -m app.pipelines.refresh` (the deploy step) refreshes just `members`, `bills`, `votes` — fast and well-behaved. The heavier / slow-cadence sources (`sponsored_bills`, `finance`, `zip_districts`, `committee_meetings`, `backfill_bills`) are in `EXTRA_REFRESHERS`, kept off the deploy hot path: they run on their own scheduler cadence (see `app/scheduler.py`) and on demand via `python -m app.pipelines.refresh <name>` (or `all`). A fresh environment should run `refresh all` once after the first deploy. (`donations` and bill enrichment-on-view have **no** refresher — they populate lazily at request time.)
+- **Deploy runs CORE sources only.** `python -m app.pipelines.refresh` (the deploy step) refreshes just `members`, `bills`, `votes` — fast and well-behaved. The heavier / slow-cadence sources (`sponsored_bills`, `finance`, `zip_districts`, `committee_meetings`, `backfill_bills`) are in `EXTRA_REFRESHERS`, kept off the deploy hot path: they run on their own scheduler cadence (see `app/scheduler.py`) and on demand via `python -m app.pipelines.refresh <name>` (or `all`). A fresh environment fills itself: the worker runs every never-succeeded source at startup; `python -m app.pipelines.refresh bootstrap` does the complete one-time fill, nominations backlog included. (`donations` and bill enrichment-on-view have **no** refresher — they populate lazily at request time.)
 - **FEC finance queries by candidate id (targeted, ~20 calls).** `fec_finance` calls `GET /candidates/totals` filtered to **our members' candidate ids in batches of 50** (repeatable `candidate_id` + `cycle` params, `sort=-cycle`, newest wins across the last `_CYCLE_SPAN` cycles). This covers all three Senate classes + the House in ~20 targeted calls — no scanning the ~3500-candidate field, and well under api.data.gov's ~1000 req/hr. Earlier designs (one call per member ~537; then an untargeted per-cycle bulk sweep ~100+) both burned the hourly budget. Idempotent (upsert on `(bioguide, cycle)`). **The budget still resets hourly** — if a run 429s because the hour is already spent (from prior runs), wait for the reset and run once.
 - **Ruff is pinned via `backend/ruff.toml`.** CI runs an unpinned `pip install ruff`, whose default rule set shifts between releases; without a config, a new ruff version turned the lint red on unchanged code (B008 on every FastAPI `Depends`, UP on Alembic boilerplate, BLE/DTZ on intentional patterns). The config sets a deterministic `select = [E, F, UP, B]`, ignores `B008` (FastAPI idiom), and excludes `migrations/`.
 - **ZIP crosswalk uses HUD (needs `HUD_API_TOKEN`).** Confirmed via directory listing that Census publishes **no** ZCTA↔CD relationship file (`rel2020/zcta520/` pairs ZCTA with county/place/tract/tabblock/cousub only). `zip_crosswalk.py` now uses the authoritative **HUD USPS ZIP→CD crosswalk** (huduser.gov, type 5), token as a Bearer header. Free token from huduser.gov; must also be in the backend `environment:` block (it is: `HUD_API_TOKEN`). Fail-soft without it — `/api/lookup` returns empty and the `/congress` ZIP box shows "couldn't match" until it's set + `refresh zip_districts` runs.

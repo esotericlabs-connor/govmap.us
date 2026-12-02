@@ -2,6 +2,9 @@
 same set of sources: a refresher outside the registry would run without run
 history or locking, and a registered source without a job would never refresh."""
 
+import asyncio
+from unittest.mock import AsyncMock
+
 import pytest
 
 from app import scheduler
@@ -111,6 +114,44 @@ def test_executive_and_judicial_sources_are_official_and_keyed_as_documented(
     assert all(endpoint.official for endpoint in spec.endpoints)
     assert [path.name for path in spec.staging_files] == [staging]
     assert name not in {fn.source for fn in refresh.CORE_REFRESHERS.values()}
+
+
+def test_bill_index_is_official_and_loads_before_the_backfill() -> None:
+    spec = SOURCES["congress_bill_index"]
+    assert spec.auth_env == "CONGRESS_GOV_API_KEY"
+    assert all(endpoint.official for endpoint in spec.endpoints)
+    assert [path.name for path in spec.staging_files] == ["bill_index_raw.json"]
+    names = list(refresh.REFRESHERS)
+    assert names.index("bill_index") < names.index("backfill_bills")
+
+
+@pytest.mark.parametrize(
+    ("never_succeeded", "expected"),
+    [
+        ({"congress_nominations", "congress_bill_index"}, ["bill_index", "nominations"]),
+        (set(), None),
+    ],
+)
+def test_startup_catch_up_runs_only_sources_that_never_succeeded(
+    monkeypatch: pytest.MonkeyPatch, never_succeeded: set[str], expected: list[str] | None
+) -> None:
+    succeeded = set(SOURCES) - never_succeeded
+    monkeypatch.setattr(refresh, "_succeeded_sources", AsyncMock(return_value=succeeded))
+    run = AsyncMock(return_value=[])
+    monkeypatch.setattr(refresh, "run_refreshers", run)
+    assert asyncio.run(refresh.catch_up_never_succeeded()) == []
+    if expected is None:
+        run.assert_not_awaited()
+    else:
+        assert list(run.await_args.args[0]) == expected  # registry order
+
+
+def test_bootstrap_runs_every_source_and_drains_nominations() -> None:
+    targets = refresh.bootstrap_refreshers()
+    assert list(targets) == list(refresh.REFRESHERS)
+    nominations = targets["nominations"]
+    assert nominations.source == "congress_nominations"
+    assert nominations.fn.keywords == {"drain": True}
 
 
 def test_tracking_rejects_an_unregistered_source() -> None:

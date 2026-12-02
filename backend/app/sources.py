@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.config import settings
 from app.pipelines import (
+    congress_bill_index,
     congress_committee_meetings,
     congress_gov_bills,
     congress_legislators,
@@ -111,6 +112,14 @@ SOURCES: dict[str, SourceSpec] = {
             endpoints=(_CONGRESS_GOV,),
             auth_env="CONGRESS_GOV_API_KEY",
             staging_files=(congress_member_sponsored.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name=congress_bill_index.SOURCE_NAME,
+            title="Complete bill list for the current Congress",
+            publisher="Library of Congress (Congress.gov API)",
+            endpoints=(_CONGRESS_GOV,),
+            auth_env="CONGRESS_GOV_API_KEY",
+            staging_files=(congress_bill_index.STAGING_PATH,),
         ),
         SourceSpec(
             name="fec_candidates",

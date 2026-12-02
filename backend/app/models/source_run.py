@@ -19,7 +19,7 @@ class SourceRun(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     source: Mapped[str] = mapped_column(String(50))
-    trigger: Mapped[str] = mapped_column(String(20))  # schedule | manual
+    trigger: Mapped[str] = mapped_column(String(20))  # schedule | manual | startup
     code_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

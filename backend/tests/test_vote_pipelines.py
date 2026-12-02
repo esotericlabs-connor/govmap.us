@@ -131,11 +131,34 @@ def test_run_stages_newest_real_rolls(
 ) -> None:
     monkeypatch.setattr(settings, "votes_limit", 5)
     monkeypatch.setattr(house_clerk_votes._session, "get", _clerk(top=137))
-    assert house_clerk_votes.run() == 5
+    assert house_clerk_votes.run(known=frozenset(range(1, 133))) == 5
     staged = json.loads(house_staging.read_text())
     assert [v["roll_number"] for v in staged] == [137, 136, 135, 134, 133]
     assert staged[0]["vote_id"] == "h119-2-137"
     assert staged[0]["positions"] == [{"bioguide_id": "A000001", "position": "Yea"}]
+
+
+def test_run_backfills_rolls_missing_from_the_database(
+    session_119_2: None, house_staging: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "votes_limit", 2)
+    monkeypatch.setattr(house_clerk_votes._session, "get", _clerk(top=6))
+    assert house_clerk_votes.run(known=frozenset({1, 3, 4})) == 3
+    staged = json.loads(house_staging.read_text())
+    assert [v["roll_number"] for v in staged] == [6, 5, 2]
+
+
+@pytest.mark.parametrize(
+    ("known", "expected"),
+    [
+        (frozenset(), [6, 5, 4, 3, 2, 1]),
+        (frozenset(range(1, 7)), [6, 5]),
+        (frozenset({1, 2, 5, 6}), [6, 5, 4, 3]),
+    ],
+    ids=["empty-db", "complete-db", "gaps"],
+)
+def test_rolls_to_fetch(known: frozenset[int], expected: list[int]) -> None:
+    assert house_clerk_votes.rolls_to_fetch([3, 1, 6, 2, 5, 4, 6], known, 2) == expected
 
 
 def test_run_treats_soft_404_roll_one_as_no_votes_yet(
@@ -362,8 +385,25 @@ def test_voteview_run_fails_when_no_selected_vote_has_positions(
     votes = "\n".join(line for line in _VOTES.splitlines() if ",Senate,701," not in line) + "\n"
     monkeypatch.setattr(voteview_senate_votes._session, "get", _voteview(votes=votes))
     with pytest.raises(ValueError, match="no member positions"):
-        voteview_senate_votes.run()
+        voteview_senate_votes.run(known=frozenset({1}))
     assert not voteview_staging.exists()
+
+
+@pytest.mark.parametrize(
+    ("known", "staged_ids"),
+    [(frozenset(), ["s119-2-2", "s119-2-1"]), (frozenset({1}), ["s119-2-2"])],
+    ids=["backfills-missing", "skips-stored"],
+)
+def test_voteview_stages_newest_plus_missing_votes(
+    voteview_staging: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    known: frozenset[int],
+    staged_ids: list[str],
+) -> None:
+    monkeypatch.setattr(settings, "votes_limit", 1)
+    monkeypatch.setattr(voteview_senate_votes._session, "get", _voteview())
+    assert voteview_senate_votes.run(known=known) == len(staged_ids)
+    assert [v["vote_id"] for v in json.loads(voteview_staging.read_text())] == staged_ids
 
 
 @pytest.mark.parametrize(
@@ -458,6 +498,7 @@ def _patch_refresh(
     monkeypatch.setattr(house_clerk_votes, "run", house)
     monkeypatch.setattr(senate_lis_votes, "run", lis)
     monkeypatch.setattr(voteview_senate_votes, "run", fallback)
+    monkeypatch.setattr(refresh, "known_vote_numbers", AsyncMock(return_value=frozenset()))
     monkeypatch.setattr(refresh, "normalize_votes", AsyncMock(return_value=12))
     record = AsyncMock()
     monkeypatch.setattr(refresh, "record_run", record)

@@ -3,7 +3,9 @@ import os
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -33,7 +35,8 @@ from app.normalize import executive_common
 from app.normalize import federal_register as fr_normalizer
 from app.normalize import govinfo as govinfo_normalizer
 from app.normalize import nominations as nomination_normalizer
-from app.pipelines import congress_nominations, federal_register, govinfo_presidential
+from app.pipelines import congress_nominations, federal_register, govinfo_presidential, refresh
+from app.pipelines.batch import BatchResult
 from app.routers import executive as router
 from app.schemas.executive import (
     AgencyRow,
@@ -53,6 +56,7 @@ from app.schemas.executive import (
     SubComponentRow,
 )
 from app.services.executive import congress_gov_nomination_url, is_complete, ordinal
+from app.services.upstream import UpstreamCapacityError
 
 _NOW = datetime(2026, 11, 30, 12, tzinfo=UTC)
 _needs_postgres = pytest.mark.skipif(
@@ -319,6 +323,91 @@ def test_needs_detail_returns_new_or_changed_newest_first() -> None:
 def test_detail_path_addresses_partitions() -> None:
     assert congress_nominations.detail_path(119, 1272, "00") == "nomination/119/1272"
     assert congress_nominations.detail_path(119, 1272, "02") == "nomination/119/1272-2"
+
+
+def _patch_nomination_refresh(
+    monkeypatch: pytest.MonkeyPatch, outcomes: list[Any], backlogs: list[int]
+) -> tuple[AsyncMock, AsyncMock]:
+    """Each run takes the next outcome (a BatchResult, or an exception to raise);
+    each successful load leaves the next backlog behind."""
+    pending = iter(outcomes)
+
+    def run(*, known: object) -> BatchResult:
+        outcome = next(pending)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    load = AsyncMock(return_value=150)
+    record = AsyncMock()
+    monkeypatch.setattr(settings, "nominations_max_batches_per_run", 3)
+    monkeypatch.setattr(congress_nominations, "run", run)
+    monkeypatch.setattr(refresh, "known_update_dates", AsyncMock(return_value={}))
+    monkeypatch.setattr(refresh, "load_nominations", load)
+    monkeypatch.setattr(
+        refresh,
+        "read_source_state",
+        AsyncMock(side_effect=[SimpleNamespace(backlog=b) for b in backlogs]),
+    )
+    monkeypatch.setattr(refresh, "record_run", record)
+    return load, record
+
+
+_BATCH = BatchResult(total=150, succeeded=150, failed=0)
+
+
+@pytest.mark.parametrize(
+    ("backlogs", "batches"),
+    [
+        ([300, 150, 0], 3),  # drained
+        ([450, 300, 150], 3),  # stops at NOMINATIONS_MAX_BATCHES_PER_RUN
+        ([300, 300], 2),  # no progress: stop rather than spin
+    ],
+)
+def test_nomination_refresh_repeats_batches_while_a_backlog_remains(
+    monkeypatch: pytest.MonkeyPatch, backlogs: list[int], batches: int
+) -> None:
+    load, record = _patch_nomination_refresh(monkeypatch, [_BATCH] * 5, backlogs)
+    asyncio.run(refresh.refresh_nominations())
+    assert load.await_count == batches
+    # One record for the whole run, summed across its batches.
+    record.assert_awaited_once_with("congress_nominations", 150 * batches, "ok", None)
+
+
+def test_nomination_refresh_keeps_loaded_batches_when_the_budget_runs_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spent = UpstreamCapacityError("congress", 900)
+    load, record = _patch_nomination_refresh(monkeypatch, [_BATCH, spent], [300])
+    asyncio.run(refresh.refresh_nominations())
+    assert load.await_count == 1
+    record.assert_awaited_once_with("congress_nominations", 150, "ok", None)
+
+
+def test_nomination_refresh_errors_when_the_budget_is_spent_before_any_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spent = UpstreamCapacityError("congress", 900)
+    load, record = _patch_nomination_refresh(monkeypatch, [spent], [])
+    with pytest.raises(UpstreamCapacityError):
+        asyncio.run(refresh.refresh_nominations())
+    load.assert_not_awaited()
+    record.assert_awaited_once_with("congress_nominations", 0, "error", str(spent))
+
+
+def test_nomination_bootstrap_drain_waits_out_the_budget_past_the_batch_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spent = UpstreamCapacityError("congress", 7200)
+    load, record = _patch_nomination_refresh(
+        monkeypatch, [_BATCH, spent, _BATCH, _BATCH, _BATCH], [600, 450, 300, 0]
+    )
+    sleep = AsyncMock()
+    monkeypatch.setattr(refresh.asyncio, "sleep", sleep)
+    asyncio.run(refresh.refresh_nominations(drain=True))
+    assert load.await_count == 4
+    sleep.assert_awaited_once_with(3600)  # capped at one hour
+    record.assert_awaited_once_with("congress_nominations", 600, "ok", None)
 
 
 @pytest.mark.parametrize(

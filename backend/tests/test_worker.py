@@ -187,6 +187,7 @@ def test_worker_runs_the_schedule_and_lets_a_cancelled_refresh_clean_up(
     monkeypatch: pytest.MonkeyPatch, heartbeat: Path, engine: Mock
 ) -> None:
     events: list[str] = []
+    triggers: list[str] = []
 
     async def probe() -> None:
         events.append("started")
@@ -199,20 +200,37 @@ def test_worker_runs_the_schedule_and_lets_a_cancelled_refresh_clean_up(
             events.append("cleaned up")
             raise
 
+    async def catch_up() -> list[str]:
+        triggers.append(worker.run_trigger.get())
+        events.append("catching up")
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            await asyncio.sleep(0.05)
+            events.append("catch-up cleaned up")
+            raise
+        return []
+
     monkeypatch.setattr(worker.settings, "scheduler_enabled", True)
     monkeypatch.setattr(worker, "expected_heads", lambda: {HEAD})
     monkeypatch.setattr(worker, "database_heads", AsyncMock(return_value={HEAD}))
+    monkeypatch.setattr(worker, "catch_up_never_succeeded", catch_up)
     monkeypatch.setattr(scheduler_module, "scheduler", scheduler_module.new_scheduler())
     monkeypatch.setattr(scheduler_module, "JOBS", [("probe", probe, {"trigger": "date"})])
 
     async def scenario() -> int:
         run = asyncio.create_task(worker.run_worker())
-        await _until(lambda: "started" in events and heartbeat.exists())
+        await _until(
+            lambda: {"started", "catching up"} <= set(events) and heartbeat.exists()
+        )
         os.kill(os.getpid(), signal.SIGTERM)
         return await asyncio.wait_for(run, 5)
 
     assert asyncio.run(scenario()) == 0
-    assert events == ["started", "cleaned up"]
+    assert sorted(events) == sorted(
+        ["started", "cleaned up", "catching up", "catch-up cleaned up"]
+    )
+    assert triggers == ["startup"]
     assert not scheduler_module.scheduler.running
     assert not scheduler_module._running_jobs
     engine.dispose.assert_awaited_once()
@@ -243,6 +261,7 @@ def test_worker_exits_nonzero_if_the_scheduler_is_not_running(
     monkeypatch.setattr(worker.settings, "scheduler_enabled", True)
     monkeypatch.setattr(worker, "expected_heads", lambda: {HEAD})
     monkeypatch.setattr(worker, "database_heads", AsyncMock(return_value={HEAD}))
+    monkeypatch.setattr(worker, "catch_up_never_succeeded", AsyncMock(return_value=[]))
     monkeypatch.setattr(scheduler_module, "scheduler", scheduler_module.new_scheduler())
     monkeypatch.setattr(scheduler_module, "start_scheduler", Mock())
 

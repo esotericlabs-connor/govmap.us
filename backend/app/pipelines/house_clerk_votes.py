@@ -4,10 +4,12 @@ Source: https://clerk.house.gov/evs/{year}/roll{NNN}.xml (root <rollcall-vote>).
 House votes key each member by `name-id` = **Bioguide ID**, so positions join
 `members` directly (no crosswalk needed — that's the Senate side).
 
-Bounded + incremental: the roll numbers are sequential within a session, so we
-binary-search the current maximum and pull the most-recent VOTES_LIMIT of them
-(newest first). A descriptive User-Agent is REQUIRED — the Clerk 403s the
-default requests UA.
+Complete + incremental: the roll numbers are sequential within a session, so we
+binary-search the current maximum and pull every roll call of the session not
+yet stored, plus the most-recent VOTES_LIMIT again so late corrections land
+(newest first; see `rolls_to_fetch`). The refresher passes the stored roll
+numbers in, so this module stays DB-free. A descriptive User-Agent is REQUIRED —
+the Clerk 403s the default requests UA.
 
 The Clerk soft-404s: a missing 3-digit roll (e.g. roll999.xml) answers HTTP 200
 with a tiny `<xml>Error sanitizing file ...</xml>` body (4-digit misses are a
@@ -21,6 +23,7 @@ Run directly: `python -m app.pipelines.house_clerk_votes`.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Set
 from datetime import datetime
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -94,6 +97,15 @@ def bill_id_from_legis(legis: str, congress: int) -> str | None:
     middle = " ".join(parts[1:-1])
     prefix = _BILL_PREFIX.get((chamber, middle))
     return f"{prefix}{number}-{congress}" if prefix else None
+
+
+def rolls_to_fetch(numbers: Iterable[int], known: Set[int], limit: int) -> list[int]:
+    """Roll numbers to pull, newest first: the newest `limit` always (so late
+    corrections are picked up), plus every older one not yet stored. Shared by
+    both chambers, so each stored session is complete regardless of when the
+    database was created."""
+    ordered = sorted(set(numbers), reverse=True)
+    return [n for i, n in enumerate(ordered) if i < limit or n not in known]
 
 
 def _is_roll_document(head: bytes) -> bool:
@@ -198,7 +210,8 @@ def _stage(data) -> None:
     write_json_atomic(STAGING, data, indent=2)
 
 
-def run() -> int:
+def run(*, known: Set[int] = frozenset()) -> int:
+    """Stage the session's roll calls; ``known`` holds the stored roll numbers."""
     congress = settings.congress_number
     session = settings.congress_session
     year = _year(congress, session)
@@ -209,9 +222,9 @@ def run() -> int:
         logger.info("house_clerk_votes: no roll calls yet for %d", year)
         return 0
 
-    lo = max(1, top - settings.votes_limit + 1)
+    rolls = rolls_to_fetch(range(1, top + 1), known, settings.votes_limit)
     staged: list[dict] = []
-    for n in range(top, lo - 1, -1):  # newest first
+    for n in rolls:  # newest first
         resp = _session.get(_roll_url(year, n), headers=_HEADERS, timeout=20, stream=True)
         try:
             if resp.status_code != 200:
@@ -231,7 +244,10 @@ def run() -> int:
         raise ValueError(f"no house votes parsed (year {year}, top roll {top})")
 
     _stage(staged)
-    logger.info("house_clerk_votes: staged %d votes (year %d, rolls %d..%d)", len(staged), year, lo, top)
+    logger.info(
+        "house_clerk_votes: staged %d votes (year %d, top roll %d, %d already stored)",
+        len(staged), year, top, len(known),
+    )
     return len(staged)
 
 

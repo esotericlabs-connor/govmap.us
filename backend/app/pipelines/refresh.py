@@ -24,8 +24,10 @@ from sqlalchemy import select
 from app.config import settings
 from app.db import async_session_factory
 from app.models.member import Member
+from app.models.pipeline_status import PipelineStatusRow
 from app.normalize.accountability import load_accountability
 from app.normalize.agencies import load_agencies
+from app.normalize.bill_index import load_bill_index
 from app.normalize.bills import normalize_and_load as normalize_bills
 from app.normalize.campaign_money import load_campaign_money
 from app.normalize.committee_meetings import load_committee_meetings
@@ -44,9 +46,11 @@ from app.normalize.legislator_identities import load_legislator_identities
 from app.normalize.member_sponsored import load_member_sponsored
 from app.normalize.members import normalize_and_load
 from app.normalize.nominations import known_update_dates, load_nominations
+from app.normalize.votes import known_vote_numbers
 from app.normalize.votes import normalize_and_load as normalize_votes
 from app.normalize.zip_districts import load_zip_districts
 from app.pipelines import (
+    congress_bill_index,
     congress_committee_meetings,
     congress_gov_bills,
     congress_legislators,
@@ -80,6 +84,10 @@ logger = logging.getLogger(__name__)
 
 _SEAT_CHANGE_LIST_CAP = 12
 _FR_FULL_SWEEP_AGE = timedelta(days=7)
+# The bootstrap drain waits out a spent request budget instead of stopping; these
+# bound one wait and the consecutive waits without progress.
+_DRAIN_MAX_WAIT_SECONDS = 3600
+_DRAIN_MAX_BUDGET_WAITS = 6
 
 
 class VoteRefreshIncompleteError(RuntimeError):
@@ -200,23 +208,25 @@ async def refresh_bills() -> None:
         raise
 
 
-async def _pull_senate_votes() -> str:
+async def _pull_senate_votes(known: frozenset[int]) -> str:
     """Try official LIS, then Voteview; return the source that staged the data."""
     try:
-        await asyncio.to_thread(senate_lis_votes.run)
+        await asyncio.to_thread(partial(senate_lis_votes.run, known=known))
         return senate_lis_votes.SOURCE_NAME
     except Exception as exc:
         logger.warning("votes: official senate LIS pull failed, falling back to Voteview: %s", exc)
-    await asyncio.to_thread(voteview_senate_votes.run)
+    await asyncio.to_thread(partial(voteview_senate_votes.run, known=known))
     return voteview_senate_votes.SOURCE_NAME
 
 
 async def refresh_votes() -> None:
     """Roll-call votes from two chambers (House Clerk XML; Senate LIS XML with a
-    Voteview CSV fallback), normalized together. The two chambers are
-    independent — one chamber's sources being down still loads the other
-    (recorded as 'partial'). Incomplete refreshes raise after recording status,
-    so the CLI reports degradation without retrying the whole batch.
+    Voteview CSV fallback), normalized together. Each chamber pulls every roll
+    call of the configured session it hasn't stored yet plus its newest
+    VOTES_LIMIT, so any database converges on the complete session. The two
+    chambers are independent — one chamber's sources being down still loads the
+    other (recorded as 'partial'). Incomplete refreshes raise after recording
+    status, so the CLI reports degradation without retrying the whole batch.
     A fallback is partial: Voteview excludes some roll
     calls and its freshness relative to the official feed is not established.
     LIS positions resolve LIS->Bioguide via
@@ -225,14 +235,17 @@ async def refresh_votes() -> None:
     failed: list[str] = []
     notes: list[str] = []
     used_fallback = False
+    congress, session = settings.congress_number, settings.congress_session
     try:
         try:
-            await asyncio.to_thread(house_clerk_votes.run)
+            known_house = await known_vote_numbers("house", congress, session)
+            await asyncio.to_thread(partial(house_clerk_votes.run, known=known_house))
         except Exception as exc:
             failed.append("house")
             logger.warning("votes: house pull failed: %s", exc)
         try:
-            senate_source = await _pull_senate_votes()
+            known_senate = await known_vote_numbers("senate", congress, session)
+            senate_source = await _pull_senate_votes(known_senate)
             if senate_source != senate_lis_votes.SOURCE_NAME:
                 used_fallback = True
                 notes.append(
@@ -273,6 +286,30 @@ async def refresh_sponsored_bills() -> None:
         count = await load_member_sponsored()
         status = await _record_batch(source, count, result, "members")
         logger.info("refresh %s: %s (%d sponsored bills)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_bill_index() -> None:
+    """Every bill of the current Congress from the Congress.gov bill list,
+    upserted as index rows so the stored bill count matches Congress.gov no
+    matter when the database was created. Never overwrites enriched detail. A
+    list that returns fewer bills than it reports is recorded 'partial'."""
+    source = congress_bill_index.SOURCE_NAME
+    try:
+        result = await asyncio.to_thread(congress_bill_index.run)
+        count = await load_bill_index()
+        status = "partial" if result.degraded else "ok"
+        note_batch(source, result)
+        detail = (
+            f"{result.failed} of {result.total} listed bills were not returned"
+            if result.failed
+            else None
+        )
+        await record_run(source, count, status, detail)
+        logger.info("refresh %s: %s (%d listed bills)", source, status, count)
     except Exception as exc:
         await record_run(source, 0, "error", str(exc))
         logger.exception("refresh %s failed", source)
@@ -437,16 +474,65 @@ async def refresh_govinfo_presidential() -> None:
         raise
 
 
-async def refresh_nominations() -> None:
+async def refresh_nominations(*, drain: bool = False) -> None:
     """Civilian nominations for the current Congress from Congress.gov. Only new
-    or changed nominations are fetched in detail, a bounded batch per run."""
+    or changed nominations are fetched in detail, a bounded batch at a time;
+    batches repeat while a backlog remains, up to
+    NOMINATIONS_MAX_BATCHES_PER_RUN per run, so a new database catches up
+    within a few runs. Each batch is loaded before the next starts, so a budget
+    stop never loses fetched work. ``drain`` (the bootstrap) has no batch limit
+    and waits out the request budget instead of stopping."""
     source = congress_nominations.SOURCE_NAME
+    batches = budget_waits = 0
+    total = succeeded = failed = count = 0
+    stopped: str | None = None
+    incomplete = False
+    backlog: int | None = None
     try:
-        known = await known_update_dates(settings.congress_number)
-        result = await asyncio.to_thread(partial(congress_nominations.run, known=known))
-        count = await load_nominations()
-        status = await _record_batch(source, count, result, "nominations")
-        logger.info("refresh %s: %s (%d nominations)", source, status, count)
+        while True:
+            known = await known_update_dates(settings.congress_number)
+            try:
+                result = await asyncio.to_thread(partial(congress_nominations.run, known=known))
+            except UpstreamCapacityError as exc:
+                if drain and budget_waits < _DRAIN_MAX_BUDGET_WAITS:
+                    budget_waits += 1
+                    wait = min(exc.retry_after, _DRAIN_MAX_WAIT_SECONDS)
+                    logger.info("refresh %s: request budget spent; resuming in %ds", source, wait)
+                    await asyncio.sleep(wait)
+                    continue
+                if not batches:
+                    raise
+                logger.warning(
+                    "refresh %s: request budget spent after %d batch(es); the backlog "
+                    "continues next run", source, batches,
+                )
+                break
+            count += await load_nominations()
+            batches += 1
+            budget_waits = 0
+            total += result.total
+            succeeded += result.succeeded
+            failed += result.failed
+            stopped = result.stopped
+            incomplete = incomplete or result.incomplete
+            state = await read_source_state(source)
+            previous, backlog = backlog, (state.backlog if state else None) or 0
+            if (
+                backlog == 0
+                or result.degraded
+                or not result.succeeded
+                or (previous is not None and backlog >= previous)
+                or (not drain and batches >= settings.nominations_max_batches_per_run)
+            ):
+                break
+        combined = BatchResult(
+            total=total, succeeded=succeeded, failed=failed, stopped=stopped, incomplete=incomplete
+        )
+        status = await _record_batch(source, count, combined, "nominations")
+        logger.info(
+            "refresh %s: %s (%d nominations in %d batch(es), backlog %s)",
+            source, status, count, batches, backlog,
+        )
     except Exception as exc:
         await record_run(source, 0, "error", str(exc))
         logger.exception("refresh %s failed", source)
@@ -574,6 +660,9 @@ CORE_REFRESHERS: dict[str, TrackedRefresh] = {
 # volume keeps that file across redeploys, and the legacy deploy runs members.
 EXTRA_REFRESHERS: dict[str, TrackedRefresh] = {
     "sponsored_bills": tracked("member_sponsored", refresh_sponsored_bills),
+    # Before backfill_bills, so a new database's first backfill already sees
+    # every bill of the Congress.
+    "bill_index": tracked(congress_bill_index.SOURCE_NAME, refresh_bill_index),
     "finance": tracked("fec_finance", refresh_finance),
     "election_candidates": tracked("fec_candidates", refresh_election_candidates),
     "election_calendar": tracked("fec_election_calendar", refresh_election_calendar),
@@ -619,6 +708,7 @@ _NOT_RETRIED = (
     govinfo_presidential.GovInfoNotConfiguredError,
     govinfo_presidential.GovInfoSnapshotInvalidError,
     congress_nominations.NominationListInvalidError,
+    congress_bill_index.BillIndexInvalidError,
     fjc_judges.FjcSnapshotInvalidError,
     uscourts_vacancies.VacancySnapshotInvalidError,
     supreme_court_opinions.SupremeCourtSnapshotInvalidError,
@@ -668,6 +758,40 @@ async def refresh_all() -> list[str]:
     return await run_refreshers(REFRESHERS)
 
 
+def bootstrap_refreshers() -> dict[str, TrackedRefresh]:
+    """Every source, in registry order, with nominations drained to an empty
+    backlog (waiting out the request budget) rather than one bounded run."""
+    return {
+        **REFRESHERS,
+        "nominations": tracked(
+            congress_nominations.SOURCE_NAME, partial(refresh_nominations, drain=True)
+        ),
+    }
+
+
+async def _succeeded_sources() -> set[str]:
+    async with async_session_factory() as session:
+        rows = await session.execute(
+            select(PipelineStatusRow.source).where(PipelineStatusRow.last_success.is_not(None))
+        )
+        return set(rows.scalars().all())
+
+
+async def catch_up_never_succeeded() -> list[str]:
+    """Run, in registry order, every source that has never completed a fully
+    successful run, so a new database or a newly added source fills at deploy
+    time instead of waiting for its first scheduled fire. Sources that end
+    'partial' or 'error' stay eligible and run again on the next start.
+    Returns the names that failed."""
+    succeeded = await _succeeded_sources()
+    targets = {name: fn for name, fn in REFRESHERS.items() if fn.source not in succeeded}
+    if not targets:
+        logger.info("startup catch-up: every source has succeeded before; nothing to run")
+        return []
+    logger.info("startup catch-up: %s", ", ".join(targets))
+    return await run_refreshers(targets)
+
+
 if __name__ == "__main__":
     import sys
 
@@ -676,6 +800,8 @@ if __name__ == "__main__":
     # Usage:
     #   python -m app.pipelines.refresh            # deploy default: CORE only
     #   python -m app.pipelines.refresh all        # every source (core + extras)
+    #   python -m app.pipelines.refresh bootstrap  # every source, nominations
+    #       # drained to an empty backlog: the one-time fill for a new database
     #   python -m app.pipelines.refresh finance …  # named source(s), on demand
     #   python -m app.pipelines.refresh members --allow-roster-turnover
     #       # confirm a withheld roster change (more than 3 departures)
@@ -687,12 +813,14 @@ if __name__ == "__main__":
         targets = CORE_REFRESHERS
     elif args == ["all"]:
         targets = REFRESHERS
+    elif args == ["bootstrap"]:
+        targets = bootstrap_refreshers()
     else:
         unknown = [a for a in args if a not in REFRESHERS]
         if unknown:
             sys.exit(
                 f"unknown refresher(s): {', '.join(unknown)} — "
-                f"choose from {', '.join(REFRESHERS)}, or 'all'"
+                f"choose from {', '.join(REFRESHERS)}, 'all' or 'bootstrap'"
             )
         targets = {a: REFRESHERS[a] for a in args}
     if allow_turnover:

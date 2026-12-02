@@ -15,6 +15,7 @@ export const SOURCE_CADENCE_HOURS = Object.freeze({
   congress_gov_bills: 0.5,
   votes: 0.5,
   member_sponsored: 24,
+  congress_bill_index: 24,
   fec_finance: 24,
   fec_candidates: 24,
   fec_election_calendar: 24,

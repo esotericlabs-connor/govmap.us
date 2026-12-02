@@ -56,7 +56,9 @@ class Settings(BaseSettings):
     # Which session of the Congress (1 = first year, 2 = second) — builds the
     # House Clerk / Senate LIS roll-call URLs. 119th: 1=2025, 2=2026.
     congress_session: int = 2
-    # Per-chamber cap on how many most-recent roll-call votes to pull.
+    # Per-chamber count of most-recent roll-call votes re-pulled every run so
+    # late corrections land. Votes of the session not yet stored are always
+    # pulled in addition, so coverage never depends on when the DB was created.
     votes_limit: int = 100
     # Senate fallback (Voteview CSVs, used only when senate.gov refuses the
     # official LIS pull): reuse an already-staged Voteview pull younger than
@@ -72,6 +74,9 @@ class Settings(BaseSettings):
     # positions, about 3 calls each) is fetched per run. Unchanged nominations
     # are skipped by updateDate, so the backlog clears over successive runs.
     nominations_detail_per_run: int = Field(default=150, ge=1, le=1000)
+    # Detail batches one nominations refresh may run back-to-back while a
+    # backlog remains, so a new database catches up in hours instead of days.
+    nominations_max_batches_per_run: int = Field(default=4, ge=1, le=50)
 
     # GovInfo (api.data.gov) key for the Compilation of Presidential Documents
     # listing. Free key from https://api.data.gov/signup/. Empty = the GovInfo
