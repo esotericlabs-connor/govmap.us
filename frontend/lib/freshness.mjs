@@ -24,6 +24,14 @@ export const SOURCE_CADENCE_HOURS = Object.freeze({
   committee_meetings: 12,
   backfill_bills: 0.5,
   zip_districts: 24 * 31,
+  usaspending_agencies: 24 * 7,
+  federal_register: 24,
+  govinfo_presidential: 24,
+  congress_nominations: 6,
+  fjc_judges: 24,
+  uscourts_vacancies: 24,
+  govinfo_uscourts: 6,
+  supreme_court_opinions: 8,
 });
 
 const DEFAULT_CADENCE_HOURS = 24;

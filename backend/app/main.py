@@ -18,7 +18,9 @@ from app.routers import (
     data_sources,
     donations,
     elections,
+    executive,
     health,
+    judicial,
     members,
     overview,
     pipeline_status,
@@ -113,6 +115,8 @@ app.include_router(bills.router)
 app.include_router(votes.router)
 app.include_router(search.router)
 app.include_router(congress.router)
+app.include_router(executive.router)
+app.include_router(judicial.router)
 app.include_router(overview.router)
 app.include_router(data_sources.router)
 # Ops-only endpoints never appear in the published schema, even with docs on.

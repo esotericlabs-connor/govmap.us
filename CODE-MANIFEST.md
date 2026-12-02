@@ -4,6 +4,68 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 5 — Judicial branch: judges, courts, vacancies, opinions (awaiting CI/dev validation)**
+- Four new sources, each with a pipeline, normalizer and tracked refresh:
+  the Federal Judicial Center Biographical Directory (`judges`, daily, two
+  CSV exports replaced as a validated whole), U.S. Courts vacancy listings
+  (`judicial_vacancies`, daily: current, future, emergency and confirmation
+  listings, each kept as its own report), GovInfo United States Courts Opinions
+  (`court_opinions`, every 6 hours, incremental by last-modified day slices from
+  a checkpoint, needs `GOVINFO_API_KEY`) and Supreme Court slip opinions
+  (`supreme_court`, 03:35/11:35/19:35 UTC, current and previous October Term).
+  Migration `0022` adds their tables.
+- Judges are keyed by FJC `nid`; services by `nid` + sequence. Courts come
+  from the reviewed registry in `app/judicial_review.py`, and FJC court names,
+  vacancy rows and GovInfo court codes join to it only through that registry,
+  never by fuzzy name. Gender and race/ethnicity columns are never read.
+  Party is the appointing president's, as FJC publishes it.
+- Vacancies are never derived from FJC service end dates; they are what U.S.
+  Courts publishes, with its "as of" date, and a listing older than 45 days is
+  flagged as stale. Each listing's row count must equal its published total.
+- Judicial nominations reuse the Congress.gov `nominations` table, filtered to
+  organization "The Judiciary"; a nominee links to an FJC judge only through
+  `JUDICIAL_NOMINATION_LINKS`.
+- Court opinions are package metadata only, linked to GovInfo, and pruned to a
+  rolling 120-day window by GovInfo last-modified time. Slip opinions keep what
+  the Court publishes, including the holding text attached to the PDF link,
+  shown verbatim and attributed. No legal summaries, no opinion text and no
+  PACER.
+- `/api/judicial/*` serves the overview, judges, courts, vacancies,
+  nominations, opinions (with daily trends) and the Supreme Court. The
+  `/judicial` workspace is Live under its own "Federal courts" menu group, and
+  the home page shows a live Judicial panel. `python -m app.judicial_report`
+  prints candidate nomination-to-judge links for review into the manifest; it
+  never links anything itself. Sitting services whose court is not linked are
+  counted on the overview, and that count must be zero.
+- Named gaps: magistrate and bankruptcy judges (not in the FJC directory),
+  authorized judgeship counts, opinion text and granules, and judges for the territorial courts of Guam, the Northern Mariana Islands
+  and the Virgin Islands (not Article III). No local execution, staging,
+  commits or deployment were performed.
+
+**Step 4 — Executive branch: agencies, documents, nominations (awaiting CI/dev validation)**
+- Four new sources, each with a pipeline, normalizer and tracked refresh:
+  USAspending top-tier agencies and budgets (`agencies`, weekly), the Federal
+  Register (`federal_register`, daily, with a weekly full sweep), the GovInfo
+  Compilation of Presidential Documents (`govinfo_presidential`, daily,
+  incremental from a `lastModified` checkpoint, needs `GOVINFO_API_KEY`) and
+  Congress.gov civilian nominations (`nominations`, every 6 hours, bounded by
+  `NOMINATIONS_DETAIL_PER_RUN`). Migration `0021` adds their tables.
+- Agencies are keyed by USAspending's toptier code (3-digit CGAC, or 4-digit
+  FREC where agencies share a CGAC). Federal Register agencies link to them
+  only through the reviewed crosswalk in `app/executive_review.py`; unlinked
+  agencies are shown without a budget rather than matched by name.
+- Federal Register coverage: presidential documents since 2021-01-20, final and
+  proposed rules since 2025-01-01; notices are not collected. Corrections link
+  to the document they correct. Nomination status is derived only from
+  recorded actions; military nominations are skipped.
+- `/api/executive/*` serves the overview, agencies, documents, nominations and
+  compilation. The `/executive` workspace (agency directory and detail,
+  documents, nominations, compilation) is Live, with its own menu group, and
+  the home page shows a live Executive panel.
+- Agency leadership (X5) is deferred and shown as a named gap: no official
+  machine-readable roster of agency heads exists. No local execution, staging,
+  commits or deployment were performed.
+
 **Step 3 — Accountability cases, identities and dashboard (awaiting CI/dev validation)**
 - A pinned `legislators-historical.json` reference resolves GovTrack person
   IDs for former members to Bioguide IDs (exact ID match only; manual overrides
@@ -1421,7 +1483,14 @@ tests but failed frontend lint and the audit gate; build/typecheck were skipped.
   (lint tooling, dev-only). npm's suggested fix was a downgrade to
   `eslint-config-next@15`, which was rejected. A scoped `overrides` entry pins
   only that consumer's `minimatch` to 11.0.5 (patched); other ESLint packages keep
-  their separate `minimatch@3`. This is a major-version bump for that consumer,
+  their separate `minimatch@3`. The pin was later raised to 11.0.10 after
+  11.0.5 was flagged high by
+  [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw)
+  (quadratic wildcard compile, `>=11.0.0 <=11.0.6`), plus two moderates
+  ([GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4),
+  [GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75),
+  both `<=11.0.7`); 11.0.10 has identical dependencies and engines.
+  This is a major-version bump for that consumer,
   so passing lint in CI is the compatibility evidence. Remove the
   override once typescript-eslint depends on a patched release.
 - Lint: `app/account/page.tsx` used `<a href="/">` for internal navigation;
@@ -1784,16 +1853,16 @@ Status: `pilot` = actively being built against right now, `planned` = designed f
 
 | # | Source | Branch/category | Status |
 | --- | --- | --- | --- |
-| 1 | Congress.gov API | Legislative | **pilot** (bills, enrichment, committee meetings) |
+| 1 | Congress.gov API | Legislative | **pilot** (bills, enrichment, committee meetings, civilian nominations) |
 | 2 | unitedstates/congress-legislators | Legislative | **pilot** |
 | 3 | unitedstates/congress (scrapers) | Legislative | planned |
 | 4 | unitedstates/images | Legislative | planned |
 | 5 | FEC API (OpenFEC) | Legislative/Executive | **pilot** (candidate finance totals) |
 | 6 | OpenSecrets bulk data | Legislative | planned |
-| 7 | Federal Register API | Executive | planned |
+| 7 | Federal Register API | Executive | **pilot** (presidential documents, rules, proposed rules) |
 | 8 | SAM.gov Federal Hierarchy API | Executive | planned |
 | 9 | OPM PLUM website | Executive | planned |
-| 10 | USASpending.gov API | Executive | planned |
+| 10 | USASpending.gov API | Executive | **pilot** (top-tier agencies and budgets) |
 | 11 | CourtListener API | Judicial | planned |
 | 12 | Free Law Project judge photos | Judicial | planned |
 | 13 | Census Data API | Geographic | planned |

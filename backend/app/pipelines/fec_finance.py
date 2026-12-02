@@ -65,6 +65,28 @@ _RATE_LIMIT_ABORT = 8     # consecutive rate-limited members -> abort the whole 
 class FecRateLimited(Exception):
     """OpenFEC returned 429 after the short burst retries — the hourly budget is
     (near) exhausted, so the caller should stop rather than keep hammering."""
+
+
+def _rate_limit_detail(path: str, headers: Any, body: bytes) -> str:
+    """Name the limit that tripped. api.data.gov counts one key's requests across
+    every api.data.gov API, so a key shared with Congress.gov or GovInfo can be
+    exhausted before any FEC call. Headers and the error code never contain the key."""
+    try:
+        error = json.loads(body).get("error")
+        code = error.get("code") if isinstance(error, dict) else None
+    except (ValueError, AttributeError):
+        code = None
+    parts = [
+        f"{label}={str(value)[:40]}"
+        for label, value in (
+            ("code", code),
+            ("limit", headers.get("X-RateLimit-Limit")),
+            ("remaining", headers.get("X-RateLimit-Remaining")),
+            ("retry_after", headers.get("Retry-After")),
+        )
+        if value is not None
+    ]
+    return f"{path}: HTTP 429 ({', '.join(parts) or 'no rate-limit headers'})"
 # How many 2-year cycles back to consider (newest with activity wins). Covers all
 # three Senate classes + the House regardless of which year each member last ran.
 _CYCLE_SPAN = 4
@@ -106,7 +128,7 @@ def _fec_get(path: str, *, decimal_json: bool = False, **params: Any) -> dict:
             if attempt <= _RATE_LIMIT_RETRIES:
                 time.sleep(attempt)
                 continue
-            raise FecRateLimited(path)
+            raise FecRateLimited(_rate_limit_detail(path, resp.headers, body))
         if status >= 500:
             wait = min(2**attempt, 30)
             logger.warning(

@@ -62,6 +62,10 @@ services:
       # only used for ${...} substitution, not injected automatically.
       FEC_API_KEY: ${FEC_API_KEY:-}
       FEC_CYCLE: ${FEC_CYCLE:-2026}
+      # GovInfo (api.data.gov) key for the Compilation of Presidential
+      # Documents. Must be listed here to reach the container, like the keys
+      # above. Unset = that one source reports "not configured".
+      GOVINFO_API_KEY: ${GOVINFO_API_KEY:-}
       # HUD USPS ZIP→CD crosswalk token (must be listed here to reach the
       # container, same as the keys above). Free from huduser.gov.
       HUD_API_TOKEN: ${HUD_API_TOKEN:-}
@@ -81,6 +85,8 @@ services:
       CONGRESS_GOV_BILLS_MAX_SECONDS: ${CONGRESS_GOV_BILLS_MAX_SECONDS:-600}
       CONGRESS_MAX_CONSECUTIVE_FAILURES: ${CONGRESS_MAX_CONSECUTIVE_FAILURES:-5}
       VOTES_LIMIT: ${VOTES_LIMIT:-100}
+      # Civilian nominations whose detail is fetched per refresh (1-1000).
+      NOMINATIONS_DETAIL_PER_RUN: ${NOMINATIONS_DETAIL_PER_RUN:-150}
       # Hours a staged Voteview Senate pull (the fallback when senate.gov blocks
       # the official LIS XML) is reused before re-downloading.
       VOTEVIEW_MIN_REFETCH_HOURS: ${VOTEVIEW_MIN_REFETCH_HOURS:-6}

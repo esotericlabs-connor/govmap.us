@@ -27,15 +27,15 @@ const FEDERAL: Coverage[] = [
   },
   {
     name: "Executive · The White House & agencies",
-    status: "planned",
+    status: "live",
     what:
-      "The President, Vice President and Cabinet, who runs each department and agency, executive orders from the Federal Register, and where federal money is spent.",
+      "Every federal agency's budget and spending from USAspending, executive orders and other presidential documents, agency rules from the Federal Register, the Compilation of Presidential Documents, and Senate nominations. Who leads each agency is not included yet, because no official machine-readable roster exists.",
   },
   {
     name: "Judicial · The federal courts",
-    status: "planned",
+    status: "live",
     what:
-      "Supreme Court justices and federal judges, the opinions they publish, and court challenges to the laws Congress passes.",
+      "Every Article III judge and their service from the Federal Judicial Center, the courts they sit on, judicial vacancies and confirmations as published by U.S. Courts, judicial nominations, recent opinions from GovInfo, and Supreme Court slip opinions. Magistrate and bankruptcy judges, authorized judgeship counts, and opinion text are not included yet; GovMap publishes no legal summaries.",
   },
 ];
 
@@ -104,9 +104,14 @@ const PRINCIPLES: { title: string; body: string }[] = [
 ];
 
 const SOURCES: { name: string; use: string }[] = [
-  { name: "Congress.gov (Library of Congress)", use: "Bills, actions, cosponsors and committee meetings" },
+  { name: "Congress.gov (Library of Congress)", use: "Bills, actions, cosponsors, committee meetings and nominations" },
   { name: "Congressional Research Service", use: "Official bill summaries" },
-  { name: "GovInfo (U.S. Government Publishing Office)", use: "Full bill text" },
+  { name: "GovInfo (U.S. Government Publishing Office)", use: "Full bill text, the Compilation of Presidential Documents and federal court opinions" },
+  { name: "Federal Register (Office of the Federal Register)", use: "Executive orders, presidential documents and agency rules" },
+  { name: "USAspending.gov (U.S. Treasury)", use: "Federal agencies and their budgets" },
+  { name: "Federal Judicial Center", use: "Article III judges and their service history" },
+  { name: "United States Courts (Administrative Office)", use: "Judicial vacancies, future vacancies, emergencies and confirmations" },
+  { name: "Supreme Court of the United States", use: "Slip opinions by term" },
   { name: "Clerk of the House & U.S. Senate", use: "Roll-call votes" },
   { name: "Voteview (UCLA)", use: "Backup source for Senate roll-call votes" },
   { name: "Federal Election Commission", use: "Candidate registrations, federal election dates, campaign finance and itemized contributions" },

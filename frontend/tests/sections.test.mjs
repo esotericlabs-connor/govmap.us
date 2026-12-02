@@ -50,7 +50,7 @@ test("the election workspace is findable and links to the live candidate catalog
   assert.equal(elections.id, "elections");
   assert.equal(elections.availability, "live");
   assert.equal(elections.href, "/elections");
-  assert.equal(matchSections("judges")[0].id, "judicial");
+  assert.equal(matchSections("judges")[0].id, "judges");
   assert.equal(matchSections("white house")[0].id, "executive");
 });
 
@@ -84,8 +84,45 @@ test("live sections come before planned ones, even on a weaker match", () => {
     },
   ];
   assert.deepEqual(ids(matchSections("data", 5, custom)), ["live-x", "planned-x"]);
-  // "White House" is a label match, but the live House views lead.
-  assert.deepEqual(ids(matchSections("house")), ["map", "votes", "executive"]);
+  // Both nomination lists match by label; registry order breaks the tie.
+  assert.deepEqual(ids(matchSections("nominations")), ["nominations", "judicial-nominations"]);
+  // A label match ("White House") outranks keyword and description matches.
+  assert.deepEqual(ids(matchSections("house")), ["executive", "map", "votes"]);
+});
+
+test("the executive workspace is live under its own menu group", () => {
+  const executive = SECTIONS.filter((section) => section.navigationGroup === "executive");
+  assert.deepEqual(ids(executive), ["executive", "presidential-documents", "nominations"]);
+  assert.ok(executive.every((section) => section.availability === "live"));
+  assert.ok(NAVIGATION_GROUPS.some((group) => group.id === "executive"));
+  assert.equal(matchSections("executive orders")[0].id, "presidential-documents");
+  assert.equal(matchSections("agency budget")[0].id, "executive");
+  const empty = new URLSearchParams();
+  assert.equal(activeSectionId("/executive", empty), "executive");
+  assert.equal(activeSectionId("/executive/agencies/097", empty), "executive");
+  assert.equal(activeSectionId("/executive/documents/2025-01234", empty), "presidential-documents");
+  assert.equal(activeSectionId("/executive/nominations/119/PN12-3", empty), "nominations");
+  assert.equal(isWorkspacePath("/executive/presidential-compilation"), true);
+  assert.equal(isWorkspacePath("/executive-other"), false);
+});
+
+test("the judicial workspace is live under its own menu group", () => {
+  const judicial = SECTIONS.filter((section) => section.navigationGroup === "judicial");
+  assert.deepEqual(ids(judicial), [
+    "judicial", "judges", "judicial-vacancies", "judicial-nominations", "court-opinions", "supreme-court",
+  ]);
+  assert.ok(judicial.every((section) => section.availability === "live"));
+  assert.ok(NAVIGATION_GROUPS.some((group) => group.id === "judicial"));
+  assert.equal(matchSections("federal courts")[0].id, "judicial");
+  assert.equal(matchSections("scotus")[0].id, "supreme-court");
+  assert.equal(matchSections("vacancies")[0].id, "judicial-vacancies");
+  const empty = new URLSearchParams();
+  assert.equal(activeSectionId("/judicial", empty), "judicial");
+  assert.equal(activeSectionId("/judicial/courts/caDC", empty), "judicial");
+  assert.equal(activeSectionId("/judicial/judges/1234", empty), "judges");
+  assert.equal(activeSectionId("/judicial/supreme-court", empty), "supreme-court");
+  assert.equal(isWorkspacePath("/judicial/opinions"), true);
+  assert.equal(isWorkspacePath("/judicial-other"), false);
 });
 
 test("the limit caps the number of shortcuts", () => {

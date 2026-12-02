@@ -15,7 +15,10 @@ import {
   type OverviewMeeting,
   type SourceFreshness,
 } from "@/lib/api";
+import { formatMoneyScaled } from "@/lib/executive.mjs";
+import type { ExecutiveOverview } from "@/lib/executive-types";
 import { formatDateUTC, formatMeetingTime } from "@/lib/format";
+import type { JudicialOverview } from "@/lib/judicial-types";
 
 // Rendered on demand — the backend isn't reachable during the image build.
 export const dynamic = "force-dynamic";
@@ -35,25 +38,9 @@ const LEVELS = [
 
 const BRANCHES = [
   { id: "legislative", branch: "Legislative", name: "Congress", live: true },
-  { id: "executive", branch: "Executive", name: "The White House & agencies", live: false },
-  { id: "judicial", branch: "Judicial", name: "The federal courts", live: false },
+  { id: "executive", branch: "Executive", name: "The White House & agencies", live: true },
+  { id: "judicial", branch: "Judicial", name: "The federal courts", live: true },
 ] as const;
-
-type PlannedSource = { what: string; from: string };
-
-const EXECUTIVE_SOURCES: PlannedSource[] = [
-  { what: "Presidential documents", from: "GovInfo, Compilation of Presidential Documents" },
-  { what: "Executive orders and agency rules", from: "Federal Register" },
-  { what: "Nominations", from: "Congress.gov" },
-  { what: "Agency budgets and spending", from: "USAspending.gov" },
-];
-
-const JUDICIAL_SOURCES: PlannedSource[] = [
-  { what: "Article III judges and their service", from: "Federal Judicial Center" },
-  { what: "Supreme Court opinions", from: "Supreme Court of the United States" },
-  { what: "Federal court opinions", from: "GovInfo, United States Courts Opinions" },
-  { what: "Judicial nominations", from: "Congress.gov" },
-];
 
 function ordinal(n: number): string {
   const lastTwo = n % 100;
@@ -112,8 +99,8 @@ function OverviewHeader() {
             </p>
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Federal overview</h1>
             <p className="mt-2 leading-relaxed text-white/80">
-              The federal government at a glance, every figure taken from an official public source. Congress is
-              live today; the White House, the agencies and the federal courts are the next branches on the way.
+              The federal government at a glance, every figure taken from an official public source: Congress,
+              the White House and the agencies, and the federal courts.
             </p>
           </div>
           <nav aria-label="Level of government">
@@ -435,51 +422,134 @@ function Legislative({ data }: { data: Overview }) {
   );
 }
 
-// --- Executive and Judicial (planned) -------------------------------------
+// --- Executive ------------------------------------------------------------
 
-function PlannedBranch({
-  id,
-  eyebrow,
-  title,
-  sources,
-  children,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  sources: PlannedSource[];
-  children: ReactNode;
-}) {
+const countFacets = (facets: { count: number }[]) => facets.reduce((total, facet) => total + facet.count, 0);
+
+function ExecutiveFact({ label, value, detail, href }: { label: string; value: string; detail: string; href: string }) {
   return (
-    <Panel id={id} level={2} eyebrow={eyebrow} title={title} className="scroll-mt-24">
-      <DataState kind="planned">{children}</DataState>
-      <h3 className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-        Planned official sources
-      </h3>
-      <ul className="mt-2 space-y-2 text-sm">
-        {sources.map((s) => (
-          <li key={s.what} className="flex items-start gap-2.5">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-govblue-600" aria-hidden="true" />
-            <span>
-              <span className="font-semibold text-ink">{s.what}</span>
-              <span className="block text-xs text-ink-muted">{s.from}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+    <li className="py-2.5 first:pt-0 last:pb-0">
+      <Link href={href} className="group block">
+        <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{label}</span>
+        <span className="block font-display text-xl font-bold tabular-nums text-ink transition-colors group-hover:text-govblue-600">
+          {value}
+        </span>
+        <span className="block text-xs text-ink-muted">{detail}</span>
+      </Link>
+    </li>
+  );
+}
+
+function ExecutiveBranch({ overview }: { overview: ExecutiveOverview | null }) {
+  const fiscalYear = overview?.reference_fiscal_year ?? null;
+  return (
+    <Panel id="executive" level={2} eyebrow="Executive branch" title="The White House & agencies" className="scroll-mt-24">
+      {!overview ? (
+        <DataState kind="error" title="Executive branch figures couldn’t load">
+          Please refresh in a moment.
+        </DataState>
+      ) : (
+        <ul className="divide-y divide-line">
+          <ExecutiveFact
+            label={fiscalYear ? `FY ${fiscalYear} budgetary resources` : "Agency budgetary resources"}
+            value={formatMoneyScaled(overview.reference_budgetary_resources)}
+            detail={`${NUMBER.format(countFacets(overview.agencies_by_branch))} agencies · USAspending.gov${
+              fiscalYear && !overview.reference_fiscal_year_complete ? " · year in progress" : ""
+            }`}
+            href="/executive"
+          />
+          <ExecutiveFact
+            label="Presidential documents & rules"
+            value={NUMBER.format(countFacets(overview.documents_by_kind))}
+            detail={overview.documents_since
+              ? `Published since ${formatDateUTC(overview.documents_since)} · Federal Register`
+              : "Not loaded yet · Federal Register"}
+            href="/executive/documents"
+          />
+          <ExecutiveFact
+            label={`Nominations · ${ordinal(overview.nominations_congress)} Congress`}
+            value={NUMBER.format(countFacets(overview.nominations_by_status))}
+            detail={`${NUMBER.format(
+              overview.nominations_by_status.find((facet) => facet.value === "confirmed")?.count ?? 0,
+            )} confirmed · Congress.gov`}
+            href="/executive/nominations"
+          />
+        </ul>
+      )}
+      <p className="mt-4 text-xs leading-relaxed text-ink-muted">
+        Agency leadership is not shown: no official source publishes a machine-readable roster of agency heads.
+      </p>
+      <div className="mt-3">
+        <PanelLink href="/executive">Open the Executive branch</PanelLink>
+      </div>
+    </Panel>
+  );
+}
+
+// --- Judicial -------------------------------------------------------------
+
+function JudicialBranch({ overview }: { overview: JudicialOverview | null }) {
+  const sitting = overview?.sitting_by_status.reduce((total, facet) => total + facet.count, 0) ?? 0;
+  const current = overview?.vacancy_reports.find((report) => report.kind === "current");
+  return (
+    <Panel id="judicial" level={2} eyebrow="Judicial branch" title="The federal courts" className="scroll-mt-24">
+      {!overview ? (
+        <DataState kind="error" title="Judicial branch figures couldn’t load">
+          Please refresh in a moment.
+        </DataState>
+      ) : (
+        <ul className="divide-y divide-line">
+          <ExecutiveFact
+            label="Sitting Article III judges"
+            value={overview.judges_loaded ? NUMBER.format(sitting) : "Not loaded"}
+            detail="Active and senior status · Federal Judicial Center"
+            href="/judicial/judges"
+          />
+          <ExecutiveFact
+            label="Current judicial vacancies"
+            value={current ? NUMBER.format(current.published_total) : "Not loaded"}
+            detail={current
+              ? `As of ${formatDateUTC(current.as_of)}${current.stale ? " · out of date" : ""} · U.S. Courts`
+              : "Not loaded yet · U.S. Courts"}
+            href="/judicial/vacancies"
+          />
+          <ExecutiveFact
+            label={overview.supreme_court_term === null
+              ? "Supreme Court slip opinions"
+              : `Supreme Court · October Term ${overview.supreme_court_term}`}
+            value={NUMBER.format(overview.supreme_court_opinions)}
+            detail="Slip opinions released · supremecourt.gov"
+            href="/judicial/supreme-court"
+          />
+        </ul>
+      )}
+      <p className="mt-4 text-xs leading-relaxed text-ink-muted">
+        Opinions link to the official record; GovMap publishes no legal summaries or predicted outcomes.
+      </p>
+      <div className="mt-3">
+        <PanelLink href="/judicial">Open the Judicial branch</PanelLink>
+      </div>
     </Panel>
   );
 }
 
 // --- Page -----------------------------------------------------------------
 
-async function OverviewBody() {
-  let data: Overview | null = null;
+async function failSoft<T>(path: string): Promise<T | null> {
   try {
-    data = await apiGet<Overview>("/api/overview");
+    return await apiGet<T>(path);
   } catch (err) {
     console.error(err);
+    return null;
   }
+}
+
+async function OverviewBody() {
+  const [data, executive, judicial] = await Promise.all([
+    failSoft<Overview>("/api/overview"),
+    failSoft<ExecutiveOverview>("/api/executive/overview"),
+    failSoft<JudicialOverview>("/api/judicial/overview"),
+  ]);
 
   if (!data) {
     return (
@@ -493,19 +563,8 @@ async function OverviewBody() {
     <div className="grid animate-subtle-fade-in gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <Legislative data={data} />
       <div className="grid content-start gap-6 md:grid-cols-2 xl:grid-cols-1">
-        <PlannedBranch
-          id="executive"
-          eyebrow="Executive branch"
-          title="The White House & agencies"
-          sources={EXECUTIVE_SOURCES}
-        >
-          Presidential actions, agency leadership, nominations and agency spending are next. Nothing appears here
-          until it comes straight from the official publisher.
-        </PlannedBranch>
-        <PlannedBranch id="judicial" eyebrow="Judicial branch" title="The federal courts" sources={JUDICIAL_SOURCES}>
-          Courts, judges, appointments, vacancies and new opinions, each linked to the original record. No legal
-          summaries or predicted outcomes.
-        </PlannedBranch>
+        <ExecutiveBranch overview={executive} />
+        <JudicialBranch overview={judicial} />
       </div>
     </div>
   );

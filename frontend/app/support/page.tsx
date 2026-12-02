@@ -12,7 +12,7 @@ export const metadata = {
 
 const WHERE_IT_GOES = [
   "Servers, storage and off-site backups that keep the site up and the data safe",
-  "Time to add the next layers: the Executive branch, the courts, then state and local government",
+  "Time to add the next layers: the federal courts, then state and local government",
   "Keeping every feature free for everyone — no paywalls, no ads, no data sales",
 ];
 

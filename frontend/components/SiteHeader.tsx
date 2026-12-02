@@ -239,6 +239,7 @@ export function SiteHeader() {
                   ))}
                 </div>
 
+                {PLANNED_NAV.length > 0 && (
                 <details className="mt-6 border-t border-line pt-4 dark:border-ink/10">
                   <summary className="cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink-muted hover:text-ink">
                     Coming next
@@ -259,6 +260,7 @@ export function SiteHeader() {
                   ))}
                   </div>
                 </details>
+                )}
               </nav>
               <div className="border-t border-line px-8 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-ink/10">
                 <p className="text-xs text-ink-muted">{siteConfig.tagline}</p>

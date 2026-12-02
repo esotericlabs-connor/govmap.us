@@ -68,6 +68,16 @@ class Settings(BaseSettings):
     # pull detail for (each meeting = 1 detail call). Covers recent + upcoming
     # activity across all committees; well under the hourly key limit.
     committee_meetings_limit: int = 300
+    # Civilian nominations whose detail (detail + actions + single-nominee
+    # positions, about 3 calls each) is fetched per run. Unchanged nominations
+    # are skipped by updateDate, so the backlog clears over successive runs.
+    nominations_detail_per_run: int = Field(default=150, ge=1, le=1000)
+
+    # GovInfo (api.data.gov) key for the Compilation of Presidential Documents
+    # listing. Free key from https://api.data.gov/signup/. Empty = the GovInfo
+    # pipeline records an explicit "not configured" error and is not retried.
+    # Sent as the X-Api-Key header, never a URL param.
+    govinfo_api_key: str = ""
 
     # OpenFEC (api.data.gov) key for campaign-finance totals (Increment 4).
     # Free key from https://api.data.gov/signup/. Empty = the finance pipeline
