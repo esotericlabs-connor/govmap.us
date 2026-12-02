@@ -477,6 +477,41 @@ coverage disposition, and a sampled change can be traced through source ->
 raw/versioned record -> normalized entity -> API -> UI. The operator approves
 the federal transition report, including open history and catalog gaps.
 
+### Federal closeout and gap register
+
+Recorded at the federal closeout (CODE-MANIFEST Step 6). Every federal section
+in the navigation is Live: it is linked from the overview, menu, search and
+footer, described on the About page, and its sources are registered on
+`/status`. Live does not mean
+complete. The gaps below are deliberate, named and visible to users where they
+matter. None may be filled with inferred, scraped-by-name or model-generated
+data.
+
+| Section | Live now | Open gaps | What unblocks it |
+| --- | --- | --- | --- |
+| Legislative | Members, bills, votes, committees, meetings, ZIP lookup, member finance and itemized receipts | Lobbying (LDA) and financial disclosures not built; committee meetings keep only the latest 300 per chamber; CRS refresh, amendments and historical views are partial | Source-specific slices with history lanes (R2) |
+| Elections | FEC candidate catalog and election-dates calendar for the current cycle | Official state results (E2/E3), ballot qualification, members-elect and the Congress transition (E4) | Per-jurisdiction source and rights review, one directed state pair first |
+| Campaign money | FEC candidate summaries by office, state, district and report-through date; Bioguide crosswalk | Reconciled receipts (M2), TO/FROM geography (M3), independent spending (M4), rankings and charts (M5), pixel stacks (M6) | OpenFEC rate-limit increase (requested); FEC contributor-use review before any donor-area aggregate |
+| Accountability | GovTrack misconduct records matched by GovTrack ID to Bioguide, with withheld counts | Coverage beyond GovTrack's dataset; dev confirmation of reconciliation counts | Operator review of `/api/accountability/coverage` on dev |
+| Executive | Agencies and budgets, Federal Register documents and rules, the Compilation of Presidential Documents, civilian nominations | Agency leadership (X5): no official machine-readable roster; OPM PLUM has no validated export. Federal Register notices not collected | A qualified official roster source with dated terms |
+| Judicial | Article III judges, courts, vacancies, judicial nominations, GovInfo opinion metadata, Supreme Court slip opinions | Authorized judgeships; magistrate, bankruptcy and territorial judges; opinion text and granules; dockets (PACER) | Official sources for each; PACER cost model |
+
+Cross-branch and platform gaps:
+
+- **Evidenced relationships (F5).** The bill → law → rule → opinion pipeline is
+  not built. A court citation does not prove a challenge, and an executive
+  order is not a bill's signature stage, so each relationship waits on a source
+  that states it.
+- **Shared history and identity (F1–F4).** Retained raw versions, partial-date
+  precision, workspace context and the remaining ingestion-safety gaps are open.
+- **2027 rollover.** `CONGRESS_NUMBER`, `CONGRESS_SESSION` and `FEC_CYCLE` must
+  move together in January 2027 (CODE-MANIFEST Known open items).
+- **`/account` page.** A static "coming soon" page predates the AGENTS.md
+  boundary on accounts. It collects nothing; retire it or keep it static until
+  accounts are an approved feature.
+- **State and local.** Not started; gated by the federal-to-state transition
+  gate in section 2.
+
 ## 9. State expansion
 
 Begin only after the federal transition gate. Select a small representative
@@ -667,7 +702,8 @@ Execute these before promising additional production coverage:
 | 4 | Make one existing source fully enumerated and restart-resumable in current and historical lanes. | Reconciled partition counts, interrupted-run recovery, no stale overwrite. Prefer legislative bills/votes as the first proof. |
 | 5 | Introduce worker ownership/budgets when sustained backfill starts. Worker split released; shared PostgreSQL ledger implemented, awaiting CI/dev acceptance. | No duplicate scheduler, quotas honored, API capacity preserved. |
 | 6 | Build the initial federal catalog and source rights/access register. | All section 7 domains assessed; candidate sources have real evidence, not assumed licenses. |
-| 7 | Deliver the first executive vertical slice and its history. | Federal Register/GovInfo access decision, agency identity, source links, CI and dev reconciliation. |
+| 7 | Deliver the first executive vertical slice and its history. Delivered in CODE-MANIFEST Step 4; agency leadership deferred. | Federal Register/GovInfo access decision, agency identity, source links, CI and dev reconciliation. |
+| 8 | Work the [federal gap register](#federal-closeout-and-gap-register), unblocked items first. | Each closed gap meets its section's completion gate; blocked items keep their named blocker. |
 
 Items 3 and 6 can overlap after baseline reconciliation. A source's schema
 must not be implemented before its identity, rights and completion rules are

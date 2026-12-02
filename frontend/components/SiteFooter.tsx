@@ -16,6 +16,14 @@ const EXPLORE: FooterLink[] = [
   { label: "Votes", href: "/votes" },
 ];
 
+const GOVERNMENT: FooterLink[] = [
+  { label: "Executive", href: "/executive" },
+  { label: "Judicial", href: "/judicial" },
+  { label: "Elections", href: "/elections" },
+  { label: "Campaign money", href: "/money" },
+  { label: "Accountability", href: "/accountability" },
+];
+
 const PROJECT: FooterLink[] = [
   { label: "About", href: "/about" },
   { label: "Data status", href: "/status" },
@@ -57,7 +65,7 @@ export function SiteFooter() {
       <CapitolBackdrop />
 
       <div className="mx-auto max-w-6xl px-6 pb-10 pt-20">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-5">
           <div className="max-w-xs">
             <Link href="/" aria-label="GovMap.us home">
               <Image src="/logo-dark-transparent.png" alt="GovMap.us" width={150} height={48} />
@@ -101,6 +109,7 @@ export function SiteFooter() {
           </div>
 
           <FooterCol title="Explore" links={EXPLORE} />
+          <FooterCol title="Government" links={GOVERNMENT} />
           <FooterCol title="Project" links={PROJECT} />
           <FooterCol title="Legal" links={LEGAL} />
         </div>

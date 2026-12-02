@@ -154,6 +154,8 @@ export default async function NominationsPage({ searchParams }: { searchParams: 
           Status is derived from the actions Congress.gov records. &ldquo;Received, no committee
           report&rdquo; means no committee report or final Senate outcome has been recorded yet.
           Military nominations are not included; civilian lists, such as Foreign Service lists, are.
+          Nominations to the federal courts are also listed under{" "}
+          <Link className={linkClass} href="/judicial/nominations">judicial nominations</Link>.
           Recent actions can take a few days to appear.
         </DataState>
       </div>

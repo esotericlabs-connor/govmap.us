@@ -159,7 +159,9 @@ export default async function JudicialNominationsPage({ searchParams }: { search
         <DataState kind="partial" title="How to read these nominations">
           These are the nominations Congress.gov files under &ldquo;The Judiciary&rdquo;. Confirmation is
           not the start of service: a judge serves from the commission date the FJC records. A nomination
-          links to an FJC judge record only through a reviewed mapping, never by matching names.
+          links to an FJC judge record only through a reviewed mapping, never by matching names. Every
+          civilian nomination, including these, is listed under{" "}
+          <Link className={linkClass} href="/executive/nominations">Senate nominations</Link>.
         </DataState>
       </div>
     </main>

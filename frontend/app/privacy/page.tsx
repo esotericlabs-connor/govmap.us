@@ -74,9 +74,14 @@ export default function PrivacyPage() {
 
       <h2>Where our data comes from:</h2>
       <p>
-        The government information GovMap displays comes from public, official
-        sources, which we read on our servers and normalize into a consistent
-        format. Our sourcing and methodology are published openly — see{" "}
+        The government information GovMap displays comes from public sources:
+        official government publishers, plus a few open civic datasets (such as
+        GovTrack.us and the unitedstates/congress-legislators project), each
+        named on our About page. We read them on our servers and normalize them
+        into a consistent format. Some of these public records name private
+        individuals — for example, itemized contributors in Federal Election
+        Commission filings — and GovMap shows them only as the source publishes
+        them. Our sourcing and methodology are published openly — see{" "}
         <Link href="/about">About</Link> and <Link href="/security">Security</Link>.
       </p>
 

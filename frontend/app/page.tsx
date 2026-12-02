@@ -426,7 +426,7 @@ function Legislative({ data }: { data: Overview }) {
 
 const countFacets = (facets: { count: number }[]) => facets.reduce((total, facet) => total + facet.count, 0);
 
-function ExecutiveFact({ label, value, detail, href }: { label: string; value: string; detail: string; href: string }) {
+function OverviewFact({ label, value, detail, href }: { label: string; value: string; detail: string; href: string }) {
   return (
     <li className="py-2.5 first:pt-0 last:pb-0">
       <Link href={href} className="group block">
@@ -450,7 +450,7 @@ function ExecutiveBranch({ overview }: { overview: ExecutiveOverview | null }) {
         </DataState>
       ) : (
         <ul className="divide-y divide-line">
-          <ExecutiveFact
+          <OverviewFact
             label={fiscalYear ? `FY ${fiscalYear} budgetary resources` : "Agency budgetary resources"}
             value={formatMoneyScaled(overview.reference_budgetary_resources)}
             detail={`${NUMBER.format(countFacets(overview.agencies_by_branch))} agencies · USAspending.gov${
@@ -458,7 +458,7 @@ function ExecutiveBranch({ overview }: { overview: ExecutiveOverview | null }) {
             }`}
             href="/executive"
           />
-          <ExecutiveFact
+          <OverviewFact
             label="Presidential documents & rules"
             value={NUMBER.format(countFacets(overview.documents_by_kind))}
             detail={overview.documents_since
@@ -466,7 +466,7 @@ function ExecutiveBranch({ overview }: { overview: ExecutiveOverview | null }) {
               : "Not loaded yet · Federal Register"}
             href="/executive/documents"
           />
-          <ExecutiveFact
+          <OverviewFact
             label={`Nominations · ${ordinal(overview.nominations_congress)} Congress`}
             value={NUMBER.format(countFacets(overview.nominations_by_status))}
             detail={`${NUMBER.format(
@@ -499,13 +499,13 @@ function JudicialBranch({ overview }: { overview: JudicialOverview | null }) {
         </DataState>
       ) : (
         <ul className="divide-y divide-line">
-          <ExecutiveFact
+          <OverviewFact
             label="Sitting Article III judges"
             value={overview.judges_loaded ? NUMBER.format(sitting) : "Not loaded"}
             detail="Active and senior status · Federal Judicial Center"
             href="/judicial/judges"
           />
-          <ExecutiveFact
+          <OverviewFact
             label="Current judicial vacancies"
             value={current ? NUMBER.format(current.published_total) : "Not loaded"}
             detail={current
@@ -513,7 +513,7 @@ function JudicialBranch({ overview }: { overview: JudicialOverview | null }) {
               : "Not loaded yet · U.S. Courts"}
             href="/judicial/vacancies"
           />
-          <ExecutiveFact
+          <OverviewFact
             label={overview.supreme_court_term === null
               ? "Supreme Court slip opinions"
               : `Supreme Court · October Term ${overview.supreme_court_term}`}
@@ -533,6 +533,67 @@ function JudicialBranch({ overview }: { overview: JudicialOverview | null }) {
   );
 }
 
+// --- Elections, money & accountability ------------------------------------
+
+// Only the fields this panel reads; the full shapes live with each section page.
+type ElectionCatalogSummary = {
+  finance_cycle: number;
+  available: boolean;
+  candidate_count: number;
+};
+
+type MoneySummary = {
+  finance_cycle: number;
+  available: boolean;
+  coverage: { candidate_count: number } | null;
+};
+
+type AccountabilitySummary = {
+  loaded: boolean;
+  published: number;
+  published_people: number;
+};
+
+function ElectionsMoneyAccountability({
+  elections,
+  money,
+  accountability,
+}: {
+  elections: ElectionCatalogSummary | null;
+  money: MoneySummary | null;
+  accountability: AccountabilitySummary | null;
+}) {
+  return (
+    <Panel id="elections" level={2} eyebrow="Elections & accountability" title="Candidates, campaign money & records" className="scroll-mt-24">
+      <ul className="divide-y divide-line">
+        <OverviewFact
+          label={elections ? `Federal candidates · ${elections.finance_cycle} cycle` : "Federal candidates"}
+          value={elections?.available ? NUMBER.format(elections.candidate_count) : "Not loaded"}
+          detail="Registered with the FEC · House, Senate & President"
+          href="/elections"
+        />
+        <OverviewFact
+          label={money ? `Campaign finance summaries · ${money.finance_cycle} cycle` : "Campaign finance summaries"}
+          value={money?.available && money.coverage ? NUMBER.format(money.coverage.candidate_count) : "Not loaded"}
+          detail="Candidate committee totals · FEC"
+          href="/money"
+        />
+        <OverviewFact
+          label="Published accountability records"
+          value={accountability?.loaded ? NUMBER.format(accountability.published) : "Not loaded"}
+          detail={accountability?.loaded
+            ? `${NUMBER.format(accountability.published_people)} members of Congress · GovTrack`
+            : "Members of Congress · GovTrack"}
+          href="/accountability"
+        />
+      </ul>
+      <p className="mt-4 text-xs leading-relaxed text-ink-muted">
+        Each figure counts a different thing from a different source; they are not comparable with one another.
+      </p>
+    </Panel>
+  );
+}
+
 // --- Page -----------------------------------------------------------------
 
 async function failSoft<T>(path: string): Promise<T | null> {
@@ -545,10 +606,13 @@ async function failSoft<T>(path: string): Promise<T | null> {
 }
 
 async function OverviewBody() {
-  const [data, executive, judicial] = await Promise.all([
+  const [data, executive, judicial, elections, money, accountability] = await Promise.all([
     failSoft<Overview>("/api/overview"),
     failSoft<ExecutiveOverview>("/api/executive/overview"),
     failSoft<JudicialOverview>("/api/judicial/overview"),
+    failSoft<ElectionCatalogSummary>("/api/elections/candidates?limit=1"),
+    failSoft<MoneySummary>("/api/money/candidates?limit=1"),
+    failSoft<AccountabilitySummary>("/api/accountability/coverage"),
   ]);
 
   if (!data) {
@@ -565,6 +629,7 @@ async function OverviewBody() {
       <div className="grid content-start gap-6 md:grid-cols-2 xl:grid-cols-1">
         <ExecutiveBranch overview={executive} />
         <JudicialBranch overview={judicial} />
+        <ElectionsMoneyAccountability elections={elections} money={money} accountability={accountability} />
       </div>
     </div>
   );
