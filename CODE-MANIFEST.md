@@ -4,6 +4,36 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 6 — Federal closeout: integration and gap register (awaiting CI/dev validation)**
+- No new sources. Every federal section is reachable from each entry point:
+  the footer gains a "Government" column (Executive, Judicial, Elections,
+  Campaign money, Accountability), and the home page gains an "Elections &
+  accountability" panel. That panel shows three figures from existing
+  endpoints: FEC candidates in the catalog, candidates with finance summaries,
+  and published accountability records. Each is fetched fail-soft and labeled
+  with its source; they are never combined, because they count different
+  things.
+- Cross-links: a member's campaign-finance card links to that candidate on
+  Campaign money, and Senate nominations and judicial nominations link to each
+  other (judicial nominations are a filtered view of the same Congress.gov
+  records).
+- The About page now credits GovTrack.us and the congress-legislators
+  historical file. The privacy page no longer calls every source "official",
+  and it notes that FEC filings name private contributors.
+- The README scope table now describes what actually ships (lobbying, Cabinet
+  and agency heads were listed but never built), and the full bill pipeline is
+  marked unbuilt.
+- `/status` already registers all 21 refreshers; no change needed.
+- The [federal gap register](docs/platform-roadmap.md#federal-closeout-and-gap-register)
+  records what each section still lacks and what unblocks it. The main items:
+  - election results and the Congress transition;
+  - FEC receipts, geography and independent spending, blocked by the OpenFEC
+    rate limit;
+  - agency leadership;
+  - non-Article III judges and opinion text;
+  - evidenced cross-branch relationships.
+  No local execution, commits or deployment were performed.
+
 **Step 5 — Judicial branch: judges, courts, vacancies, opinions (awaiting CI/dev validation)**
 - Four new sources, each with a pipeline, normalizer and tracked refresh:
   the Federal Judicial Center Biographical Directory (`judges`, daily, two
@@ -1857,7 +1887,7 @@ Status: `pilot` = actively being built against right now, `planned` = designed f
 | 2 | unitedstates/congress-legislators | Legislative | **pilot** |
 | 3 | unitedstates/congress (scrapers) | Legislative | planned |
 | 4 | unitedstates/images | Legislative | planned |
-| 5 | FEC API (OpenFEC) | Legislative/Executive | **pilot** (candidate finance totals) |
+| 5 | FEC API (OpenFEC) | Legislative/Executive | **pilot** (candidate finance totals, candidate catalog, election dates; receipts/independent spending blocked on rate limit) |
 | 6 | OpenSecrets bulk data | Legislative | planned |
 | 7 | Federal Register API | Executive | **pilot** (presidential documents, rules, proposed rules) |
 | 8 | SAM.gov Federal Hierarchy API | Executive | planned |
@@ -1938,8 +1968,8 @@ Adapted from the original end-to-end plan, reordered to prove the pipeline contr
 - [ ] All 24 JSON outputs live (Layer 3)
 - [ ] FastAPI backend complete: all endpoints, Redis caching added *when needed*, APScheduler wiring
 - [ ] Next.js frontend — Legislative branch complete
-- [ ] Next.js frontend — Executive & Judicial branches
-- [ ] Full cross-branch bill pipeline view
+- [x] Next.js frontend — Executive & Judicial branches (Steps 4–5; agency leadership and non-Article III judges deferred, see the federal gap register)
+- [ ] Full cross-branch bill pipeline view (waits on evidenced relationships, roadmap F5)
 - [ ] Security hardening pass (rate limiting, CORS, dependency audit, load test)
 - [ ] Self-hosted GitHub Actions runner + Tailscale deploy wired up
 - [ ] Production launch on the home VM

@@ -35,17 +35,17 @@ Govmap.us aims to be a modern, nonpartisan, transparent civic tool that gives ev
 
 | Branch | What it covers | Update cadence |
 | --- | --- | --- |
-| Legislative | 535 members of Congress, bills, votes, committees, campaign finance, lobbying | Every 30 min in session, daily otherwise |
-| Executive | President, VP, Cabinet, 15 departments, agency heads, executive orders | Weekly sync + daily Federal Register feed |
+| Legislative | 535 members of Congress, bills, votes, committees, ZIP-to-district lookup, the FEC candidate catalog and election dates, candidate campaign finance, and documented accountability records | Every 30 min in session, daily otherwise |
+| Executive | Federal agencies and their budgets, presidential documents, rules and proposed rules, the Compilation of Presidential Documents, and civilian Senate nominations | Agencies weekly, Federal Register and Compilation daily, nominations every 6 hours |
 | Judicial | Article III judges and their service, courts, vacancies, judicial nominations, federal court and Supreme Court opinions | Daily judges and vacancies, court opinions every 6 hours, Supreme Court three times a day |
 
 State and local layers (state legislatures, governors, city councils, state courts) extend the same model once the federal build is stable. Full source list, cadences, and JSON output contracts are in [CODE-MANIFEST.md](CODE-MANIFEST.md).
 
-The product's signature feature is the **full bill pipeline**: a single timeline connecting a bill's introduction (Congress.gov) through signature or veto (Federal Register) through any judicial challenge (CourtListener). No other civic tool currently connects all three stages in one view.
+The product's signature feature is the **full bill pipeline**: a single timeline connecting a bill's introduction (Congress.gov) through signature or veto (Federal Register) through any judicial challenge. It is not built yet: a court citation alone does not prove a challenge, so it waits on evidenced relationships (see the federal gap register). No other civic tool currently connects all three stages in one view.
 
 ## Where things stand right now
 
-The project is deliberately being proven on the **federal slice** before it's widened: members, bills, votes, committees, campaign finance and ZIP-to-district lookup, plus the Executive branch's agency budgets, presidential documents and rules, and Senate nominations, and the Judicial branch's judges, courts, vacancies and recent opinions, backed by Postgres and source-specific refresh jobs. Production moved to a self-hosted deployment platform on 2026-11-09. Reliability, recovery and environment isolation take priority over expanding the product.
+The project is deliberately being proven on the **federal slice** before it's widened: members, bills, votes, committees, campaign finance, the FEC candidate catalog and election dates, accountability records and ZIP-to-district lookup, plus the Executive branch's agency budgets, presidential documents and rules, and Senate nominations, and the Judicial branch's judges, courts, vacancies and recent opinions, backed by Postgres and source-specific refresh jobs. The federal build is closed out for now; what is still missing — and why — is listed in the [federal gap register](docs/platform-roadmap.md#federal-closeout-and-gap-register). Production moved to a self-hosted deployment platform on 2026-11-09. Reliability, recovery and environment isolation take priority over expanding the product.
 
 Two things are intentionally **on hold**, not forgotten:
 

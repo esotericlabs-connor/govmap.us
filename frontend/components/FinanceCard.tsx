@@ -176,7 +176,14 @@ export function FinanceCard({
         the latest reported balance, which can include funds from earlier cycles. Gross amounts may
         also include transfers between authorized committees.
         {finance.coverage_end && ` Figures through ${formatDate(finance.coverage_end)}.`} Source:
-        Federal Election Commission.
+        Federal Election Commission.{" "}
+        <Link
+          href={`/money/${encodeURIComponent(finance.fec_candidate_id)}?cycle=${finance.cycle}`}
+          className="font-semibold text-govblue-600 hover:underline"
+        >
+          See this candidate on Campaign money
+        </Link>
+        .
       </p>
     </Section>
   );

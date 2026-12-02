@@ -115,7 +115,8 @@ const SOURCES: { name: string; use: string }[] = [
   { name: "Clerk of the House & U.S. Senate", use: "Roll-call votes" },
   { name: "Voteview (UCLA)", use: "Backup source for Senate roll-call votes" },
   { name: "Federal Election Commission", use: "Candidate registrations, federal election dates, campaign finance and itemized contributions" },
-  { name: "unitedstates/congress-legislators", use: "Member and committee records" },
+  { name: "unitedstates/congress-legislators", use: "Current and historical member records, committee records and the GovTrack-to-Bioguide ID crosswalk" },
+  { name: "GovTrack.us", use: "Documented misconduct cases for members of Congress and their recorded outcomes" },
   { name: "HUD USPS ZIP crosswalk", use: "Matching your ZIP code to your district" },
 ];
 
