@@ -27,15 +27,20 @@ from app.pipelines import (
     fec_election_calendar,
     fec_finance,
     federal_register,
+    fjc_judges,
     govinfo_presidential,
+    govinfo_uscourts,
     govtrack_misconduct,
     house_clerk_votes,
     legislators_historical,
     senate_lis_votes,
+    supreme_court_opinions,
     usaspending_agencies,
+    uscourts_vacancies,
     voteview_senate_votes,
     zip_crosswalk,
 )
+from app.services.judicial import SUPREME_COURT, VACANCY_URLS
 
 
 @dataclass(frozen=True)
@@ -217,6 +222,41 @@ SOURCES: dict[str, SourceSpec] = {
             endpoints=(_CONGRESS_GOV,),
             auth_env="CONGRESS_GOV_API_KEY",
             staging_files=(congress_nominations.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name=fjc_judges.SOURCE_NAME,
+            title="Biographical Directory of Article III Federal Judges",
+            publisher="Federal Judicial Center",
+            endpoints=(
+                Endpoint(fjc_judges.DEMOGRAPHICS_URL, official=True),
+                Endpoint(fjc_judges.SERVICE_URL, official=True),
+            ),
+            auth_env=None,
+            staging_files=(fjc_judges.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name=uscourts_vacancies.SOURCE_NAME,
+            title="Judicial vacancies, emergencies and confirmations",
+            publisher="Administrative Office of the U.S. Courts (uscourts.gov)",
+            endpoints=tuple(Endpoint(url, official=True) for url in VACANCY_URLS.values()),
+            auth_env=None,
+            staging_files=(uscourts_vacancies.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name=govinfo_uscourts.SOURCE_NAME,
+            title="United States Courts Opinions package listings",
+            publisher="U.S. Government Publishing Office (GovInfo API)",
+            endpoints=(Endpoint(govinfo_presidential.API_BASE, official=True),),
+            auth_env="GOVINFO_API_KEY",
+            staging_files=(govinfo_uscourts.STAGING_PATH,),
+        ),
+        SourceSpec(
+            name=supreme_court_opinions.SOURCE_NAME,
+            title="Supreme Court slip opinions",
+            publisher="Supreme Court of the United States",
+            endpoints=(Endpoint(SUPREME_COURT, official=True),),
+            auth_env=None,
+            staging_files=(supreme_court_opinions.STAGING_PATH,),
         ),
     )
 }

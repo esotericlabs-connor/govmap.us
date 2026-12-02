@@ -18,6 +18,7 @@ import {
 import { formatMoneyScaled } from "@/lib/executive.mjs";
 import type { ExecutiveOverview } from "@/lib/executive-types";
 import { formatDateUTC, formatMeetingTime } from "@/lib/format";
+import type { JudicialOverview } from "@/lib/judicial-types";
 
 // Rendered on demand — the backend isn't reachable during the image build.
 export const dynamic = "force-dynamic";
@@ -38,17 +39,8 @@ const LEVELS = [
 const BRANCHES = [
   { id: "legislative", branch: "Legislative", name: "Congress", live: true },
   { id: "executive", branch: "Executive", name: "The White House & agencies", live: true },
-  { id: "judicial", branch: "Judicial", name: "The federal courts", live: false },
+  { id: "judicial", branch: "Judicial", name: "The federal courts", live: true },
 ] as const;
-
-type PlannedSource = { what: string; from: string };
-
-const JUDICIAL_SOURCES: PlannedSource[] = [
-  { what: "Article III judges and their service", from: "Federal Judicial Center" },
-  { what: "Supreme Court opinions", from: "Supreme Court of the United States" },
-  { what: "Federal court opinions", from: "GovInfo, United States Courts Opinions" },
-  { what: "Judicial nominations", from: "Congress.gov" },
-];
 
 function ordinal(n: number): string {
   const lastTwo = n % 100;
@@ -107,8 +99,8 @@ function OverviewHeader() {
             </p>
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">Federal overview</h1>
             <p className="mt-2 leading-relaxed text-white/80">
-              The federal government at a glance, every figure taken from an official public source. Congress, the
-              White House and the agencies are live today; the federal courts are the next branch on the way.
+              The federal government at a glance, every figure taken from an official public source: Congress,
+              the White House and the agencies, and the federal courts.
             </p>
           </div>
           <nav aria-label="Level of government">
@@ -494,38 +486,49 @@ function ExecutiveBranch({ overview }: { overview: ExecutiveOverview | null }) {
   );
 }
 
-// --- Judicial (planned) ---------------------------------------------------
+// --- Judicial -------------------------------------------------------------
 
-function PlannedBranch({
-  id,
-  eyebrow,
-  title,
-  sources,
-  children,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  sources: PlannedSource[];
-  children: ReactNode;
-}) {
+function JudicialBranch({ overview }: { overview: JudicialOverview | null }) {
+  const sitting = overview?.sitting_by_status.reduce((total, facet) => total + facet.count, 0) ?? 0;
+  const current = overview?.vacancy_reports.find((report) => report.kind === "current");
   return (
-    <Panel id={id} level={2} eyebrow={eyebrow} title={title} className="scroll-mt-24">
-      <DataState kind="planned">{children}</DataState>
-      <h3 className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-        Planned official sources
-      </h3>
-      <ul className="mt-2 space-y-2 text-sm">
-        {sources.map((s) => (
-          <li key={s.what} className="flex items-start gap-2.5">
-            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-govblue-600" aria-hidden="true" />
-            <span>
-              <span className="font-semibold text-ink">{s.what}</span>
-              <span className="block text-xs text-ink-muted">{s.from}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+    <Panel id="judicial" level={2} eyebrow="Judicial branch" title="The federal courts" className="scroll-mt-24">
+      {!overview ? (
+        <DataState kind="error" title="Judicial branch figures couldn’t load">
+          Please refresh in a moment.
+        </DataState>
+      ) : (
+        <ul className="divide-y divide-line">
+          <ExecutiveFact
+            label="Sitting Article III judges"
+            value={overview.judges_loaded ? NUMBER.format(sitting) : "Not loaded"}
+            detail="Active and senior status · Federal Judicial Center"
+            href="/judicial/judges"
+          />
+          <ExecutiveFact
+            label="Current judicial vacancies"
+            value={current ? NUMBER.format(current.published_total) : "Not loaded"}
+            detail={current
+              ? `As of ${formatDateUTC(current.as_of)}${current.stale ? " · out of date" : ""} · U.S. Courts`
+              : "Not loaded yet · U.S. Courts"}
+            href="/judicial/vacancies"
+          />
+          <ExecutiveFact
+            label={overview.supreme_court_term === null
+              ? "Supreme Court slip opinions"
+              : `Supreme Court · October Term ${overview.supreme_court_term}`}
+            value={NUMBER.format(overview.supreme_court_opinions)}
+            detail="Slip opinions released · supremecourt.gov"
+            href="/judicial/supreme-court"
+          />
+        </ul>
+      )}
+      <p className="mt-4 text-xs leading-relaxed text-ink-muted">
+        Opinions link to the official record; GovMap publishes no legal summaries or predicted outcomes.
+      </p>
+      <div className="mt-3">
+        <PanelLink href="/judicial">Open the Judicial branch</PanelLink>
+      </div>
     </Panel>
   );
 }
@@ -542,9 +545,10 @@ async function failSoft<T>(path: string): Promise<T | null> {
 }
 
 async function OverviewBody() {
-  const [data, executive] = await Promise.all([
+  const [data, executive, judicial] = await Promise.all([
     failSoft<Overview>("/api/overview"),
     failSoft<ExecutiveOverview>("/api/executive/overview"),
+    failSoft<JudicialOverview>("/api/judicial/overview"),
   ]);
 
   if (!data) {
@@ -560,10 +564,7 @@ async function OverviewBody() {
       <Legislative data={data} />
       <div className="grid content-start gap-6 md:grid-cols-2 xl:grid-cols-1">
         <ExecutiveBranch overview={executive} />
-        <PlannedBranch id="judicial" eyebrow="Judicial branch" title="The federal courts" sources={JUDICIAL_SOURCES}>
-          Courts, judges, appointments, vacancies and new opinions, each linked to the original record. No legal
-          summaries or predicted outcomes.
-        </PlannedBranch>
+        <JudicialBranch overview={judicial} />
       </div>
     </div>
   );

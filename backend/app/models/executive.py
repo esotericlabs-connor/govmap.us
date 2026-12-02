@@ -214,7 +214,8 @@ class GovInfoPackage(Base):
 
 
 class ExecutiveSourceState(Base):
-    """Per-source incremental state, advanced only after a successful load."""
+    """Per-source incremental state, advanced only after a successful load.
+    Shared by the incremental GovInfo court-opinion listing (Judicial)."""
 
     __tablename__ = "executive_source_state"
 
@@ -226,7 +227,8 @@ class ExecutiveSourceState(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "source IN ('federal_register', 'govinfo_presidential', 'congress_nominations')",
+            "source IN ('federal_register', 'govinfo_presidential', 'congress_nominations', "
+            "'govinfo_uscourts')",
             name="ck_executive_source_state_source",
         ),
         CheckConstraint("backlog IS NULL OR backlog >= 0", name="ck_executive_source_backlog"),

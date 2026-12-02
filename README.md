@@ -37,7 +37,7 @@ Govmap.us aims to be a modern, nonpartisan, transparent civic tool that gives ev
 | --- | --- | --- |
 | Legislative | 535 members of Congress, bills, votes, committees, campaign finance, lobbying | Every 30 min in session, daily otherwise |
 | Executive | President, VP, Cabinet, 15 departments, agency heads, executive orders | Weekly sync + daily Federal Register feed |
-| Judicial | 9 SCOTUS justices, 179 circuit judges, 677 district judges, opinions | As opinions are published |
+| Judicial | Article III judges and their service, courts, vacancies, judicial nominations, federal court and Supreme Court opinions | Daily judges and vacancies, court opinions every 6 hours, Supreme Court three times a day |
 
 State and local layers (state legislatures, governors, city councils, state courts) extend the same model once the federal build is stable. Full source list, cadences, and JSON output contracts are in [CODE-MANIFEST.md](CODE-MANIFEST.md).
 
@@ -45,7 +45,7 @@ The product's signature feature is the **full bill pipeline**: a single timeline
 
 ## Where things stand right now
 
-The project is deliberately being proven on the **federal slice** before it's widened: members, bills, votes, committees, campaign finance and ZIP-to-district lookup, plus the Executive branch's agency budgets, presidential documents and rules, and Senate nominations, backed by Postgres and source-specific refresh jobs. Production moved to a self-hosted deployment platform on 2026-11-09. Reliability, recovery and environment isolation take priority over expanding the product.
+The project is deliberately being proven on the **federal slice** before it's widened: members, bills, votes, committees, campaign finance and ZIP-to-district lookup, plus the Executive branch's agency budgets, presidential documents and rules, and Senate nominations, and the Judicial branch's judges, courts, vacancies and recent opinions, backed by Postgres and source-specific refresh jobs. Production moved to a self-hosted deployment platform on 2026-11-09. Reliability, recovery and environment isolation take priority over expanding the product.
 
 Two things are intentionally **on hold**, not forgotten:
 
@@ -95,7 +95,7 @@ chart and its source coverage unchanged.
 
 GovMap serves the whole app on one host:
 
-- **govmap.us** — the app itself: the Federal overview at `/` (`frontend/app/page.tsx`), a three-branch dashboard of Congress today with the executive and judicial branches marked as planned; the Congress map at `/map` (`frontend/app/map/page.tsx`); and members, bills and votes alongside. Every data source, its publisher and its last successful refresh are listed on the public data pipeline status page at `/status` (`frontend/app/status/page.tsx`, backed by `GET /api/sources`). The old `/congress` path permanently redirects to `/map`.
+- **govmap.us** — the app itself: the Federal overview at `/` (`frontend/app/page.tsx`), a three-branch dashboard of Congress, the Executive branch and the federal courts; the Congress map at `/map` (`frontend/app/map/page.tsx`); and members, bills and votes alongside. Every data source, its publisher and its last successful refresh are listed on the public data pipeline status page at `/status` (`frontend/app/status/page.tsx`, backed by `GET /api/sources`). The old `/congress` path permanently redirects to `/map`.
 - **govmap.us/about**, **/support**, **/security**, **/privacy** — the project pages: mission and coverage, donations, security and transparency, and privacy.
 - **dev.govmap.us** — the separate test environment, protected by Cloudflare Access and seeded from a production snapshot.
 
@@ -459,6 +459,32 @@ Federal Register agencies are linked to USAspending agencies only through the
 reviewed crosswalk in `backend/app/executive_review.py`, never by name. Check
 `/executive` and its sources panel, `/status`, and one agency, document and
 nomination detail page. Agency leadership is intentionally not loaded.
+
+After migration `0022` is deployed, load the Judicial branch in the
+**development worker**:
+
+```sh
+python -m app.pipelines.refresh judges judicial_vacancies court_opinions supreme_court
+```
+
+- `judges` loads the FJC Biographical Directory's judge and service exports
+  (unkeyed). Gender and race/ethnicity columns are never read. Daily.
+- `judicial_vacancies` loads the U.S. Courts current, future, emergency and
+  confirmation listings (unkeyed). Daily; a listing older than 45 days is shown
+  as out of date.
+- `court_opinions` lists GovInfo United States Courts Opinions packages. It
+  needs `GOVINFO_API_KEY` and spends the shared GovInfo budget. The first run
+  looks back 30 days; later runs resume from the checkpoint, and opinions older
+  than 120 days are pruned. Every 6 hours.
+- `supreme_court` loads slip opinions for the current and previous October
+  Terms (unkeyed), at 03:35, 11:35 and 19:35 UTC.
+
+Courts are linked only through the reviewed registry in
+`backend/app/judicial_review.py`; the `/judicial` overview counts sitting
+services whose court is not linked, and that count should be zero. Judicial
+nominations come from the existing `nominations` source. To review candidate
+nomination-to-judge links, run `python -m app.judicial_report` and record any
+approved link in `JUDICIAL_NOMINATION_LINKS`; nothing is linked automatically.
 
 PostgreSQL records each outbound attempt in a rolling 60-minute window, before
 HTTP starts. The API and worker keep separate shares: `API_*` and `WORKER_*`

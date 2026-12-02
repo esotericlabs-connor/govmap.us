@@ -1,4 +1,5 @@
-"""Bounded GET for keyless, official JSON APIs (USAspending, Federal Register).
+"""Bounded GET for keyless, official sources (USAspending, Federal Register,
+the FJC, U.S. Courts and the Supreme Court).
 
 These sources have no GovMap-side request budget, so this adds only what every
 upstream call needs: a fixed host chosen by the caller, no redirects, a size
@@ -38,17 +39,23 @@ class PublicSourceUnavailableError(UpstreamUnavailableError):
         RuntimeError.__init__(self, f"{label} unavailable: {detail}")
 
 
-def get_json(
+class PublicSourceStatusError(RuntimeError):
+    """The source answered with a non-200, non-retryable status."""
+
+    def __init__(self, label: str, status: int) -> None:
+        super().__init__(f"{label} returned HTTP {status}")
+        self.status = status
+
+
+def get_bytes(
     url: str,
     *,
     params: Mapping[str, ParamValue] | None = None,
     label: str,
     max_bytes: int,
     deadline_s: float = 60,
-    decimal: bool = False,
-) -> Any:
-    """One JSON document. ``decimal=True`` parses JSON floats as ``Decimal`` so
-    money is never rounded through a binary float."""
+) -> bytes:
+    """One response body, read within the size and time bounds."""
     last_status = 0
     for attempt in range(1, _MAX_RETRIES + 1):
         try:
@@ -76,10 +83,25 @@ def get_json(
             time.sleep(wait)
             continue
         if body is None:
-            raise RuntimeError(f"{label} returned HTTP {status}")
-        if decimal:
-            return json.loads(body, parse_float=Decimal)
-        return json.loads(body)
+            raise PublicSourceStatusError(label, status)
+        return body
     raise PublicSourceUnavailableError(
         label, f"still failing after {_MAX_RETRIES} attempts (HTTP {last_status})"
     )
+
+
+def get_json(
+    url: str,
+    *,
+    params: Mapping[str, ParamValue] | None = None,
+    label: str,
+    max_bytes: int,
+    deadline_s: float = 60,
+    decimal: bool = False,
+) -> Any:
+    """One JSON document. ``decimal=True`` parses JSON floats as ``Decimal`` so
+    money is never rounded through a binary float."""
+    body = get_bytes(url, params=params, label=label, max_bytes=max_bytes, deadline_s=deadline_s)
+    if decimal:
+        return json.loads(body, parse_float=Decimal)
+    return json.loads(body)

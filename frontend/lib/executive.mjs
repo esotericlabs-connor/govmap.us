@@ -109,12 +109,13 @@ function isIsoDate(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-/** @param {Readonly<Record<string, string>>} labels */
-const oneOf = (labels) => /** @param {string} value */ (value) => Object.hasOwn(labels, value);
+/** A query check accepting only the keys of a label set.
+ *  @param {Readonly<Record<string, string>>} labels */
+export const oneOf = (labels) => /** @param {string} value */ (value) => Object.hasOwn(labels, value);
 /** @param {string} value */
-const searchText = (value) => value.length <= 200;
+export const searchText = (value) => value.length <= 200;
 /** @param {number} min @param {number} max */
-const intBetween = (min, max) => /** @param {string} value */ (value) =>
+export const intBetween = (min, max) => /** @param {string} value */ (value) =>
   /^\d{1,7}$/.test(value) && Number(value) >= min && Number(value) <= max;
 
 /** @typedef {Record<string, (value: string) => boolean>} QuerySpec */

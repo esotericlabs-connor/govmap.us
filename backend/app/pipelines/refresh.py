@@ -30,6 +30,7 @@ from app.normalize.bills import normalize_and_load as normalize_bills
 from app.normalize.campaign_money import load_campaign_money
 from app.normalize.committee_meetings import load_committee_meetings
 from app.normalize.committees import load_committees
+from app.normalize.court_opinions import load_court_opinions, load_supreme_court
 from app.normalize.crosswalk import load_crosswalk
 from app.normalize.elections import load_candidates
 from app.normalize.election_calendar import load_calendar
@@ -37,6 +38,8 @@ from app.normalize.executive_common import read_source_state
 from app.normalize.federal_register import load_federal_register
 from app.normalize.finance import load_finance
 from app.normalize.govinfo import load_govinfo_presidential
+from app.normalize.judges import load_judges
+from app.normalize.judicial_vacancies import load_vacancies
 from app.normalize.legislator_identities import load_legislator_identities
 from app.normalize.member_sponsored import load_member_sponsored
 from app.normalize.members import normalize_and_load
@@ -54,12 +57,16 @@ from app.pipelines import (
     fec_election_calendar,
     fec_finance,
     federal_register,
+    fjc_judges,
     govinfo_presidential,
+    govinfo_uscourts,
     govtrack_misconduct,
     house_clerk_votes,
     legislators_historical,
     senate_lis_votes,
+    supreme_court_opinions,
     usaspending_agencies,
+    uscourts_vacancies,
     voteview_senate_votes,
     zip_crosswalk,
 )
@@ -446,6 +453,68 @@ async def refresh_nominations() -> None:
         raise
 
 
+async def refresh_judges() -> None:
+    """FJC Biographical Directory: every Article III judge and service record.
+    Replaces the judge tables from the complete published export."""
+    source = fjc_judges.SOURCE_NAME
+    try:
+        result = await asyncio.to_thread(fjc_judges.run)
+        count = await load_judges()
+        status = await _record_batch(source, count, result, "judges")
+        logger.info("refresh %s: %s (%d judges)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_judicial_vacancies() -> None:
+    """U.S. Courts current, future and emergency vacancy listings and the
+    confirmation listing. Each listing replaces its stored report."""
+    source = uscourts_vacancies.SOURCE_NAME
+    try:
+        result = await asyncio.to_thread(uscourts_vacancies.run)
+        count = await load_vacancies()
+        status = await _record_batch(source, count, result, "listing rows")
+        logger.info("refresh %s: %s (%d listing rows)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_court_opinions() -> None:
+    """GovInfo USCOURTS case packages modified since the stored checkpoint, in
+    bounded day slices. Needs GOVINFO_API_KEY; without it the run is recorded
+    as an error naming the missing key."""
+    source = govinfo_uscourts.SOURCE_NAME
+    try:
+        state = await read_source_state(source)
+        checkpoint = state.checkpoint if state else None
+        result = await asyncio.to_thread(partial(govinfo_uscourts.run, checkpoint=checkpoint))
+        count = await load_court_opinions()
+        status = await _record_batch(source, count, result, "packages")
+        logger.info("refresh %s: %s (%d packages)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
+async def refresh_supreme_court() -> None:
+    """Supreme Court slip opinions for the current and previous October Terms."""
+    source = supreme_court_opinions.SOURCE_NAME
+    try:
+        result = await asyncio.to_thread(supreme_court_opinions.run)
+        count = await load_supreme_court()
+        status = await _record_batch(source, count, result, "opinions")
+        logger.info("refresh %s: %s (%d opinions)", source, status, count)
+    except Exception as exc:
+        await record_run(source, 0, "error", str(exc))
+        logger.exception("refresh %s failed", source)
+        raise
+
+
 async def refresh_backfill_bills() -> None:
     """Rolling enrichment of the sponsored-legislation "stub" bills: each run
     enriches the next batch of not-yet-enriched bills (actions + cosponsors +
@@ -521,6 +590,10 @@ EXTRA_REFRESHERS: dict[str, TrackedRefresh] = {
         govinfo_presidential.SOURCE_NAME, refresh_govinfo_presidential
     ),
     "nominations": tracked(congress_nominations.SOURCE_NAME, refresh_nominations),
+    "judges": tracked(fjc_judges.SOURCE_NAME, refresh_judges),
+    "judicial_vacancies": tracked(uscourts_vacancies.SOURCE_NAME, refresh_judicial_vacancies),
+    "court_opinions": tracked(govinfo_uscourts.SOURCE_NAME, refresh_court_opinions),
+    "supreme_court": tracked(supreme_court_opinions.SOURCE_NAME, refresh_supreme_court),
 }
 
 # Full registry (deploy core + extras) — the target for a manual `refresh all`.
@@ -546,6 +619,9 @@ _NOT_RETRIED = (
     govinfo_presidential.GovInfoNotConfiguredError,
     govinfo_presidential.GovInfoSnapshotInvalidError,
     congress_nominations.NominationListInvalidError,
+    fjc_judges.FjcSnapshotInvalidError,
+    uscourts_vacancies.VacancySnapshotInvalidError,
+    supreme_court_opinions.SupremeCourtSnapshotInvalidError,
 )
 
 

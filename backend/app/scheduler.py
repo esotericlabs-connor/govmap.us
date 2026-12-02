@@ -169,6 +169,34 @@ JOBS: list[tuple[str, Callable[[], Awaitable[None]], dict]] = [
         REFRESHERS["nominations"],
         {"trigger": "cron", "hour": "2,8,14,20", "minute": 50},
     ),
+    # The FJC directory is republished irregularly (new commissions, senior
+    # status, deaths); one daily full snapshot is two CSV downloads.
+    (
+        "refresh_judges",
+        REFRESHERS["judges"],
+        {"trigger": "cron", "hour": 16, "minute": 20},
+    ),
+    # U.S. Courts updates the vacancy listings about monthly; daily keeps the
+    # "as of" date current and flags a stale listing quickly.
+    (
+        "refresh_judicial_vacancies",
+        REFRESHERS["judicial_vacancies"],
+        {"trigger": "cron", "hour": 17, "minute": 20},
+    ),
+    # Court opinions post throughout the day; every 6 hours at :25 walks the
+    # day slices since the checkpoint, clear of the other GovInfo job (15:00).
+    (
+        "refresh_court_opinions",
+        REFRESHERS["court_opinions"],
+        {"trigger": "cron", "hour": "1,7,13,19", "minute": 25},
+    ),
+    # Slip opinions are released on announced opinion days, usually around
+    # 10:00 ET; every 8 hours (the 19:35 UTC run) catches them the same day.
+    (
+        "refresh_supreme_court",
+        REFRESHERS["supreme_court"],
+        {"trigger": "cron", "hour": "3,11,19", "minute": 35},
+    ),
 ]
 
 

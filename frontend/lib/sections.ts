@@ -10,7 +10,7 @@
 
 export type SectionAvailability = "live" | "planned";
 export type SectionGroup = "workspace" | "project";
-export type NavigationGroup = "explore" | "congress" | "executive" | "elections" | "project" | "planned";
+export type NavigationGroup = "explore" | "congress" | "executive" | "judicial" | "elections" | "project" | "planned";
 
 export type Section = {
   id: string;
@@ -22,8 +22,6 @@ export type Section = {
   navigationGroup: NavigationGroup;
   availability: SectionAvailability;
 };
-
-const COVERAGE_HREF = "/about#coverage";
 
 export const SECTIONS: readonly Section[] = [
   {
@@ -148,13 +146,63 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "judicial",
-    navigationGroup: "planned",
+    navigationGroup: "judicial",
     label: "Judicial · Federal courts",
-    href: COVERAGE_HREF,
-    description: "Courts, judges, nominations and opinions",
-    keywords: ["judicial", "courts", "judges", "supreme court", "opinions", "nominations"],
+    href: "/judicial",
+    description: "Federal judges, courts, vacancies and opinions at a glance",
+    keywords: ["judicial", "judiciary", "courts", "federal courts", "court of appeals", "district court", "circuit"],
     group: "workspace",
-    availability: "planned",
+    availability: "live",
+  },
+  {
+    id: "judges",
+    navigationGroup: "judicial",
+    label: "Federal judges",
+    href: "/judicial/judges",
+    description: "Article III judges and their service, from the Federal Judicial Center",
+    keywords: ["judges", "fjc", "appointed", "senior status", "chief judge", "biographical directory"],
+    group: "workspace",
+    availability: "live",
+  },
+  {
+    id: "judicial-vacancies",
+    navigationGroup: "judicial",
+    label: "Judicial vacancies",
+    href: "/judicial/vacancies",
+    description: "Empty and upcoming federal judgeships, as U.S. Courts reports them",
+    keywords: ["vacancies", "judgeships", "judicial emergencies", "open seats", "uscourts"],
+    group: "workspace",
+    availability: "live",
+  },
+  {
+    id: "judicial-nominations",
+    navigationGroup: "judicial",
+    label: "Judicial nominations",
+    href: "/judicial/nominations",
+    description: "Nominations to the federal courts this Congress",
+    keywords: ["nominations", "judicial nominees", "nominees", "confirmations", "senate judiciary"],
+    group: "workspace",
+    availability: "live",
+  },
+  {
+    id: "court-opinions",
+    navigationGroup: "judicial",
+    label: "Court opinions",
+    href: "/judicial/opinions",
+    description: "Recent federal court opinions published on GovInfo",
+    keywords: ["opinions", "decisions", "rulings", "cases", "govinfo"],
+    group: "workspace",
+    availability: "live",
+  },
+  {
+    id: "supreme-court",
+    navigationGroup: "judicial",
+    label: "Supreme Court",
+    href: "/judicial/supreme-court",
+    description: "Slip opinions by term and the sitting Justices",
+    keywords: ["supreme court", "scotus", "justices", "slip opinions"],
+    group: "workspace",
+    availability: "live",
   },
   {
     id: "about",
@@ -212,6 +260,7 @@ export const NAVIGATION_GROUPS: readonly { id: Exclude<NavigationGroup, "planned
   { id: "explore", label: "Explore government" },
   { id: "congress", label: "Congress & legislation" },
   { id: "executive", label: "White House & agencies" },
+  { id: "judicial", label: "Federal courts" },
   { id: "elections", label: "Elections & campaign money" },
   { id: "project", label: "Sources & GovMap" },
 ];

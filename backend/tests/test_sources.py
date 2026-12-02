@@ -97,9 +97,13 @@ def test_fec_candidate_finance_bulk_source_is_official_and_unkeyed() -> None:
         ("federal_register", None, "federal_register_raw.json"),
         ("govinfo_presidential", "GOVINFO_API_KEY", "govinfo_presidential_raw.json"),
         ("congress_nominations", "CONGRESS_GOV_API_KEY", "nominations_raw.json"),
+        ("fjc_judges", None, "fjc_judges_raw.json"),
+        ("uscourts_vacancies", None, "uscourts_vacancies_raw.json"),
+        ("govinfo_uscourts", "GOVINFO_API_KEY", "govinfo_uscourts_raw.json"),
+        ("supreme_court_opinions", None, "supreme_court_opinions_raw.json"),
     ],
 )
-def test_executive_sources_are_official_and_keyed_as_documented(
+def test_executive_and_judicial_sources_are_official_and_keyed_as_documented(
     name: str, auth_env: str | None, staging: str
 ) -> None:
     spec = SOURCES[name]

@@ -72,8 +72,12 @@ def next_offset_mark(next_page: Any) -> str | None:
     return marks[0]
 
 
-def _get(start: datetime, offset_mark: str) -> Any:
-    path = f"collections/{COLLECTION}/{start.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
+def govinfo_time(moment: datetime) -> str:
+    return f"{moment.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
+
+
+def get_listing(path: str, offset_mark: str) -> Any:
+    """One GovInfo listing page for ``path`` (relative to API_BASE)."""
     headers = {"X-Api-Key": settings.govinfo_api_key}
     params = {"pageSize": _PAGE_SIZE, "offsetMark": offset_mark}
     last_status = 0
@@ -122,24 +126,28 @@ def parse_page(payload: Any) -> tuple[list[GovInfoPackageRaw], str | None]:
     return parsed, next_offset_mark(payload.get("nextPage"))
 
 
+def walk_listing(path: str, *, max_pages: int = _MAX_PAGES) -> dict[str, GovInfoPackageRaw]:
+    """Every package in a listing, following ``offsetMark`` to the end."""
+    packages: dict[str, GovInfoPackageRaw] = {}
+    offset_mark = "*"
+    for _ in range(max_pages):
+        page, following = parse_page(get_listing(path, offset_mark))
+        for package in page:
+            packages[package.packageId] = package
+        if following is None or not page:
+            return packages
+        if following == offset_mark:
+            raise GovInfoSnapshotInvalidError("listing cursor did not advance")
+        offset_mark = following
+    raise GovInfoSnapshotInvalidError(f"listing exceeded {max_pages} pages")
+
+
 def run(*, checkpoint: datetime | None) -> BatchResult:
     if not settings.govinfo_api_key:
         raise GovInfoNotConfiguredError("GOVINFO_API_KEY is not set")
     fetched_at = datetime.now(UTC)
     start = window_start(checkpoint)
-    packages: dict[str, GovInfoPackageRaw] = {}
-    offset_mark = "*"
-    for _ in range(_MAX_PAGES):
-        page, following = parse_page(_get(start, offset_mark))
-        for package in page:
-            packages[package.packageId] = package
-        if following is None or not page:
-            break
-        if following == offset_mark:
-            raise GovInfoSnapshotInvalidError("listing cursor did not advance")
-        offset_mark = following
-    else:
-        raise GovInfoSnapshotInvalidError(f"listing exceeded {_MAX_PAGES} pages")
+    packages = walk_listing(f"collections/{COLLECTION}/{govinfo_time(start)}")
     snapshot = GovInfoSnapshot(
         collection=COLLECTION,
         fetched_at=fetched_at,

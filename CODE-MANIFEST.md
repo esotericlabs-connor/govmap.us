@@ -4,6 +4,44 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 5 — Judicial branch: judges, courts, vacancies, opinions (awaiting CI/dev validation)**
+- Four new sources, each with a pipeline, normalizer and tracked refresh:
+  the Federal Judicial Center Biographical Directory (`judges`, daily, two
+  CSV exports replaced as a validated whole), U.S. Courts vacancy listings
+  (`judicial_vacancies`, daily: current, future, emergency and confirmation
+  listings, each kept as its own report), GovInfo United States Courts Opinions
+  (`court_opinions`, every 6 hours, incremental by last-modified day slices from
+  a checkpoint, needs `GOVINFO_API_KEY`) and Supreme Court slip opinions
+  (`supreme_court`, 03:35/11:35/19:35 UTC, current and previous October Term).
+  Migration `0022` adds their tables.
+- Judges are keyed by FJC `nid`; services by `nid` + sequence. Courts come
+  from the reviewed registry in `app/judicial_review.py`, and FJC court names,
+  vacancy rows and GovInfo court codes join to it only through that registry,
+  never by fuzzy name. Gender and race/ethnicity columns are never read.
+  Party is the appointing president's, as FJC publishes it.
+- Vacancies are never derived from FJC service end dates; they are what U.S.
+  Courts publishes, with its "as of" date, and a listing older than 45 days is
+  flagged as stale. Each listing's row count must equal its published total.
+- Judicial nominations reuse the Congress.gov `nominations` table, filtered to
+  organization "The Judiciary"; a nominee links to an FJC judge only through
+  `JUDICIAL_NOMINATION_LINKS`.
+- Court opinions are package metadata only, linked to GovInfo, and pruned to a
+  rolling 120-day window by GovInfo last-modified time. Slip opinions keep what
+  the Court publishes, including the holding text attached to the PDF link,
+  shown verbatim and attributed. No legal summaries, no opinion text and no
+  PACER.
+- `/api/judicial/*` serves the overview, judges, courts, vacancies,
+  nominations, opinions (with daily trends) and the Supreme Court. The
+  `/judicial` workspace is Live under its own "Federal courts" menu group, and
+  the home page shows a live Judicial panel. `python -m app.judicial_report`
+  prints candidate nomination-to-judge links for review into the manifest; it
+  never links anything itself. Sitting services whose court is not linked are
+  counted on the overview, and that count must be zero.
+- Named gaps: magistrate and bankruptcy judges (not in the FJC directory),
+  authorized judgeship counts, opinion text and granules, and judges for the territorial courts of Guam, the Northern Mariana Islands
+  and the Virgin Islands (not Article III). No local execution, staging,
+  commits or deployment were performed.
+
 **Step 4 — Executive branch: agencies, documents, nominations (awaiting CI/dev validation)**
 - Four new sources, each with a pipeline, normalizer and tracked refresh:
   USAspending top-tier agencies and budgets (`agencies`, weekly), the Federal

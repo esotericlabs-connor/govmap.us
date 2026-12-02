@@ -21,6 +21,7 @@ from app.models import (  # noqa: F401
     election,
     executive,
     finance,
+    judicial,
     legislator_identity,
     member,
     pipeline_status,
