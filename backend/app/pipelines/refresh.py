@@ -777,18 +777,36 @@ async def _succeeded_sources() -> set[str]:
         return set(rows.scalars().all())
 
 
-async def catch_up_never_succeeded() -> list[str]:
+async def _nominations_backlog() -> int:
+    state = await read_source_state(congress_nominations.SOURCE_NAME)
+    return (state.backlog if state else None) or 0
+
+
+async def catch_up_at_startup() -> list[str]:
     """Run, in registry order, every source that has never completed a fully
     successful run, so a new database or a newly added source fills at deploy
-    time instead of waiting for its first scheduled fire. Sources that end
-    'partial' or 'error' stay eligible and run again on the next start.
-    Returns the names that failed."""
+    time instead of waiting for its first scheduled fire, plus nominations
+    while a detail backlog remains (an earlier success says nothing about
+    completeness there). Sources that end 'partial' or 'error' stay eligible
+    and run again on the next start. Nominations run their bounded batches;
+    only the explicit bootstrap drains without limit, so a start never holds
+    the shared Congress.gov budget for hours. Returns the names that failed."""
     succeeded = await _succeeded_sources()
-    targets = {name: fn for name, fn in REFRESHERS.items() if fn.source not in succeeded}
+    backlog = await _nominations_backlog()
+    targets = {
+        name: fn
+        for name, fn in REFRESHERS.items()
+        if fn.source not in succeeded
+        or (fn.source == congress_nominations.SOURCE_NAME and backlog)
+    }
     if not targets:
-        logger.info("startup catch-up: every source has succeeded before; nothing to run")
+        logger.info("startup catch-up: every source has succeeded and nothing is backlogged")
         return []
-    logger.info("startup catch-up: %s", ", ".join(targets))
+    logger.info(
+        "startup catch-up: %s%s",
+        ", ".join(targets),
+        f" (nominations backlog {backlog})" if backlog else "",
+    )
     return await run_refreshers(targets)
 
 

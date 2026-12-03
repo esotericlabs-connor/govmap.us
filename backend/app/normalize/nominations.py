@@ -2,8 +2,9 @@
 single-nominee position), and their actions.
 
 Each staged nomination is upserted and its positions and actions replaced.
-Status is derived from the published actions only (never inferred from
-elapsed time); see ``classify_nomination``.
+Stored nominations of the staged Congress that the complete civilian list no
+longer names are removed. Status is derived from the published actions only
+(never inferred from elapsed time); see ``classify_nomination``.
 """
 
 from __future__ import annotations
@@ -159,6 +160,7 @@ async def load_nominations(path: Path = STAGING_PATH) -> int:
         actions.extend(row_actions)
 
     keys = [(n["congress"], n["number"], n["part_number"]) for n in nominations]
+    delisted: list[str] = []
     async with async_session_factory() as session:
         async with session.begin():
             if nominations:
@@ -181,7 +183,25 @@ async def load_nominations(path: Path = STAGING_PATH) -> int:
                     )
                 await insert_chunks(session, NominationPosition, positions)
                 await insert_chunks(session, NominationAction, actions)
+            # An empty list never prunes: it cannot be told apart from an
+            # upstream that briefly returned nothing.
+            if snapshot.listed_citations:
+                # Positions and actions follow through ON DELETE CASCADE.
+                removed = await session.execute(
+                    delete(Nomination)
+                    .where(
+                        Nomination.congress == snapshot.congress,
+                        Nomination.citation.not_in(snapshot.listed_citations),
+                    )
+                    .returning(Nomination.citation)
+                )
+                delisted = sorted(removed.scalars().all())
             await save_source_state(session, SOURCE_NAME, backlog=snapshot.backlog)
+    if delisted:
+        logger.info(
+            "nominations: removed %d no longer listed by Congress.gov: %s",
+            len(delisted), ", ".join(delisted),
+        )
     logger.info(
         "nominations: loaded %d (%d civilian listed, backlog %d)",
         len(nominations), snapshot.listed_civilian, snapshot.backlog,

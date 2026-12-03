@@ -471,7 +471,9 @@ function ExecutiveBranch({ overview }: { overview: ExecutiveOverview | null }) {
             value={NUMBER.format(countFacets(overview.nominations_by_status))}
             detail={`${NUMBER.format(
               overview.nominations_by_status.find((facet) => facet.value === "confirmed")?.count ?? 0,
-            )} confirmed · Congress.gov`}
+            )} confirmed · Congress.gov${
+              overview.nominations_backlog ? ` · ${NUMBER.format(overview.nominations_backlog)} still syncing` : ""
+            }`}
             href="/executive/nominations"
           />
         </ul>
