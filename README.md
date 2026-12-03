@@ -304,6 +304,11 @@ configuring authenticated internal operations.
 The backend runs Alembic migrations before serving. Scheduled refreshes run in
 the separate `worker` service from the same image; the backend's own scheduler
 is fixed off in the Compose file, so exactly one process schedules refreshes.
+The backend image has no shell or `cat`; invoke Python commands directly and
+retrieve log files with `docker cp`. It runs as uid/gid `1000:1000`, matching
+the expected ownership from the previous image. Before updating an existing
+deployment, verify its log and worker-staging volumes and their contents are
+writable by that uid/gid; ownership may differ if changed manually.
 `SCHEDULER_ENABLED` controls the worker and defaults to `true`, preserving
 production's scheduled refreshes. Set it explicitly to `false` on
 snapshot-only test resources: the worker then logs that scheduled refreshes

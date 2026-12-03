@@ -4,6 +4,30 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Image security updates (awaiting CI validation)**
+- The image scan found CVE-2026-140044 in BusyBox packages inherited by the
+  backup and PostgreSQL images. Their Alpine package floors now require the
+  fixed BusyBox, `busybox-binsh` and `ssl_client` revisions for each release.
+- The frontend upgrades Debian `libzstd1` for CVE-2026-124851 and fails its
+  build if the fixed package is unavailable. The backend now uses a pinned
+  Red Hat Python 3.13 image whose CPython package includes vendor security
+  backports. Its dependency and runtime stages use the same interpreter;
+  startup runs migrations before replacing itself with the API, and the worker
+  still overrides startup. The shell-free runtime keeps uid/gid `1000:1000` for
+  existing volumes; confirm their actual ownership before deploying.
+- Both PostgreSQL deployment variants now share the patched base. The legacy
+  image keeps the official entrypoint and needs no pgBackRest repository. CI
+  boots it for backend tests and migrations, boots the pgBackRest variant for
+  the API/worker smoke check, and scans both variants.
+- The vendor's image report lists additional findings, including Expat,
+  libuuid, a bundled `python-pip-wheel`, and CPython CVE-2025-12781. Red Hat
+  identifies the Expat package in the pinned image as fixed by
+  [RHSA-2026:106940](https://access.redhat.com/errata/RHSA-2026:106940) and
+  marks the CPython finding as will-not-fix. Installed pip is removed, but the
+  bundled wheel can still bootstrap it. CI reports all backend findings in
+  addition to the unchanged high/critical fixed-vulnerability gate; review
+  that output and validate the images and volume ownership before deployment.
+
 **Step 7 — Dev/prod data parity: complete bill list, complete roll calls, nomination catch-up, deploy-time fill (awaiting CI/dev validation)**
 - Why: two environments running the same code reported different counts
   (measures, roll calls, nominations) because each count depended on when its

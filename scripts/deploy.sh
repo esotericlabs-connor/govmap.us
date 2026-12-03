@@ -151,7 +151,7 @@ if [ "$LOAD_DATA" -eq 1 ]; then
   refresh_timeout="${GOVMAP_REFRESH_TIMEOUT:-15m}"
   refresh_status=0
   docker compose exec -T backend \
-    timeout --kill-after=30s "$refresh_timeout" python -m app.pipelines.refresh \
+    python -m app.deploy_refresh "$refresh_timeout" \
     || refresh_status=$?
   if [ "$refresh_status" -eq 0 ]; then
     echo "data refresh complete"

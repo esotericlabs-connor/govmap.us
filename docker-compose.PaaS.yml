@@ -28,7 +28,7 @@ services:
       POSTGRES_DB: govmap
       GOVMAP_PGBACKREST_ENABLED: ${GOVMAP_PGBACKREST_ENABLED:-false}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U govmap"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U govmap -d govmap"]
       interval: 10s
       timeout: 5s
       retries: 5

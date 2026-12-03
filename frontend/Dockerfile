@@ -40,10 +40,13 @@ RUN node -e "if (!/^(unknown|[a-f0-9]{40})$/.test(process.env.APP_COMMIT_SHA)) {
 # not yet provide the fixes required by the image scan.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
-        zlib1g libpam-modules libpam-modules-bin libpam-runtime libpam0g \
+        zlib1g libzstd1 libpam-modules libpam-modules-bin libpam-runtime libpam0g \
     && zlib_version="$(dpkg-query -W -f='${Version}' zlib1g)" \
     && { dpkg --compare-versions "$zlib_version" ge '1:1.2.13.dfsg-1+deb12u1' \
          || { echo "zlib1g $zlib_version predates the CVE-2026-85091 fix" >&2; exit 1; }; } \
+    && zstd_version="$(dpkg-query -W -f='${Version}' libzstd1)" \
+    && { dpkg --compare-versions "$zstd_version" ge '1.5.4+dfsg2-5+deb12u1' \
+         || { echo "libzstd1 $zstd_version predates the CVE-2026-124851 fix" >&2; exit 1; }; } \
     && for package in libpam-modules libpam-modules-bin libpam-runtime libpam0g; do \
         version="$(dpkg-query -W -f='${Version}' "$package")"; \
         dpkg --compare-versions "$version" ge '1.5.2-6+deb12u3' \
