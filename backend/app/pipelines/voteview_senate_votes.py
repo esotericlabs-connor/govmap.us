@@ -42,12 +42,14 @@ import logging
 import re
 import time
 from collections import defaultdict
+from collections.abc import Set
 from pathlib import Path
 
 import requests
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.pipelines.house_clerk_votes import rolls_to_fetch
 from app.pipelines.staging import write_json_atomic
 from app.schemas.vote import (
     VoteviewCastRaw,
@@ -160,9 +162,12 @@ def _validated[M: BaseModel](model: type[M], rows: list[dict[str, str]], kind: s
     return good
 
 
-def _current_rollcalls(congress: int, session: int) -> list[VoteviewRollcallRaw]:
-    """The newest VOTES_LIMIT Senate roll calls of the tracked session, newest
-    first, keyed by the official vote number."""
+def _current_rollcalls(
+    congress: int, session: int, known: Set[int]
+) -> list[VoteviewRollcallRaw]:
+    """Senate roll calls of the tracked session to stage, newest first, keyed by
+    the official vote number: the newest VOTES_LIMIT plus every one not yet
+    stored (house_clerk_votes.rolls_to_fetch)."""
     rows = _validated(
         VoteviewRollcallRaw, _fetch_csv("rollcalls", congress, _ROLLCALL_COLUMNS), "rollcalls"
     )
@@ -178,8 +183,8 @@ def _current_rollcalls(congress: int, session: int) -> list[VoteviewRollcallRaw]
             if rc.clerk_rollnumber in by_number:
                 raise ValueError("voteview rollcalls contains duplicate official vote numbers")
             by_number[rc.clerk_rollnumber] = rc
-    newest = sorted(by_number, reverse=True)[: settings.votes_limit]
-    return [by_number[n] for n in newest]
+    selected = rolls_to_fetch(by_number, known, settings.votes_limit)
+    return [by_number[n] for n in selected]
 
 
 def _bioguide_by_icpsr(congress: int) -> dict[int, str]:
@@ -240,8 +245,6 @@ def _reusable_staged_count(congress: int, session: int) -> int | None:
         return None
     if age < 0 or age >= max_age or not isinstance(staged, list) or not staged:
         return None
-    if len(staged) != settings.votes_limit:
-        return None
     seen: set[str] = set()
     for raw in staged:
         try:
@@ -271,7 +274,10 @@ def _stage(data: list[dict]) -> None:
     write_json_atomic(STAGING, data, indent=2)
 
 
-def run() -> int:
+def run(*, known: Set[int] = frozenset()) -> int:
+    """Stage the session's Senate votes; ``known`` holds the stored vote numbers.
+    A fresh staged pull is reused as-is; any vote it lacks is selected once it
+    ages past VOTEVIEW_MIN_REFETCH_HOURS and is downloaded again."""
     congress = settings.congress_number
     session = settings.congress_session
 
@@ -283,7 +289,7 @@ def run() -> int:
         )
         return reused
 
-    rollcalls = _current_rollcalls(congress, session)
+    rollcalls = _current_rollcalls(congress, session, known)
     if not rollcalls:
         _stage([])
         logger.info("voteview_senate_votes: no roll calls yet (congress %d session %d)", congress, session)

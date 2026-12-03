@@ -36,6 +36,8 @@ updates:
       # Python stays on 3.13 and Node on 24 LTS until deliberately moved.
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: hi/python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: node
         update-types: ["version-update:semver-major"]
       - dependency-name: alpine

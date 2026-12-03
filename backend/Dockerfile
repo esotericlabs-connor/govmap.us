@@ -1,56 +1,38 @@
-# Base pinned by digest so a rebuild is byte-for-byte reproducible and a
-# re-pushed tag can't change what ships; Dependabot proposes digest bumps.
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+# Red Hat's Python 3.13 image carries vendor backports for CPython security
+# fixes not yet released in the upstream 3.13 image. Dependabot tracks the pin.
+FROM registry.access.redhat.com/hi/python:3.13@sha256:65e70efa53c0091518ddcca37b43204588a01595e1881f3161e628146065ee78 AS python-base
+USER 0:0
 
-ENV PYTHONUNBUFFERED=1 \
+# Install into a virtual environment using the exact same interpreter and
+# system libraries as the runtime. JSON-form RUN works without a shell.
+FROM python-base AS dependencies
+COPY requirements.txt /tmp/requirements.txt
+RUN ["python3.13", "-m", "venv", "/opt/venv"]
+RUN ["/opt/venv/bin/python", "-m", "pip", "install", "--no-cache-dir", "--require-hashes", "-r", "/tmp/requirements.txt"]
+RUN ["/opt/venv/bin/python", "-m", "pip", "uninstall", "--no-cache-dir", "-y", "setuptools", "wheel", "pip"]
+
+FROM python-base AS runtime
+# Remove the vendor image's installed pip as well as the virtual environment's
+# copy. Its python-pip-wheel RPM remains available to Python's ensurepip.
+RUN ["python3.13", "-m", "pip", "uninstall", "--no-cache-dir", "--break-system-packages", "-y", "pip"]
+COPY --from=dependencies /opt/venv /opt/venv
+
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
-
 WORKDIR /app
-
-# The pinned base can lag Debian security updates. Enforce a floor rather than
-# an exact version: Debian's mirrors carry only the newest revision, so an
-# exact pin breaks the build as soon as the next update supersedes it. Drop
-# this once a base digest bump ships at least these package versions.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin zlib1g \
-    && libc6_version="$(dpkg-query -W -f='${Version}' libc6)" \
-    && { dpkg --compare-versions "$libc6_version" ge '2.41-12+deb13u5' \
-         || { echo "libc6 $libc6_version predates the CVE-2026-5435/CVE-2026-19499 fixes" >&2; exit 1; }; } \
-    && libc_bin_version="$(dpkg-query -W -f='${Version}' libc-bin)" \
-    && { dpkg --compare-versions "$libc_bin_version" ge '2.41-12+deb13u5' \
-         || { echo "libc-bin $libc_bin_version predates the CVE-2026-5435/CVE-2026-19499 fixes" >&2; exit 1; }; } \
-    && v="$(dpkg-query -W -f='${Version}' zlib1g)" \
-    && { dpkg --compare-versions "$v" ge '1:1.3.dfsg+really1.3.1-1+deb13u1' \
-         || { echo "zlib1g $v predates the CVE-2026-76844/CVE-2026-85091 fix" >&2; exit 1; }; } \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY requirements.txt .
-# --require-hashes refuses any package, transitive ones included, that isn't in
-# the lock with a matching hash, so the image installs exactly what CI audited.
-# The packaging toolchain is only needed to install; nothing imports it at
-# runtime, so remove it rather than ship (and patch) it in production.
-RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
-    && pip uninstall --no-cache-dir -y setuptools wheel pip
-
 COPY . .
 
 ARG SOURCE_COMMIT=unknown
 ENV APP_COMMIT_SHA=$SOURCE_COMMIT
-RUN python -c "import os, re; sha = os.environ['APP_COMMIT_SHA']; assert re.fullmatch(r'unknown|[a-f0-9]{40}', sha), 'SOURCE_COMMIT must be a full Git SHA or unknown'"
+RUN ["python", "-c", "import os, re; sha = os.environ['APP_COMMIT_SHA']; assert re.fullmatch(r'unknown|[a-f0-9]{40}', sha), 'SOURCE_COMMIT must be a full Git SHA or unknown'"]
 
-# Pre-create the operator log dir so the named `govmap-logs` volume mounted
-# here inherits appuser ownership (a non-root container can't write a
-# root-owned mount). Holds app.log, worker.log and bug_reports.log at runtime.
-# Drop root inside the container. Only the runtime-writable directories (staging
-# JSON under /app/data, logs under /app/logs) belong to appuser; the code stays
-# root-owned so a compromised process cannot rewrite the application.
-RUN mkdir -p /app/logs /app/data/staging \
-    && useradd -m appuser \
-    && chown -R appuser:appuser /app/logs /app/data
-USER appuser
+# Preserve the old appuser's uid/gid so existing log and staging volumes stay
+# writable. Only those runtime directories are owned by the unprivileged user.
+RUN ["python", "-c", "import os; os.makedirs('/app/logs', exist_ok=True); os.makedirs('/app/data/staging', exist_ok=True); os.chown('/app/logs', 1000, 1000); os.chown('/app/data', 1000, 1000); os.chown('/app/data/staging', 1000, 1000)"]
+USER 1000:1000
 
 EXPOSE 8000
 
-# Apply migrations, then serve. Single-instance deploy, so running the
-# migration on start is safe; revisit if this ever scales horizontally.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers"]
+# Migrate before serving; the worker overrides this command and never migrates.
+CMD ["python", "-m", "app.startup"]

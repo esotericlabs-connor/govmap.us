@@ -10,7 +10,8 @@ Sources:
 We enumerate from the menu (NOT by probing vote numbers): senate.gov returns a
 soft-404 — HTTP 200 with an HTML error page — for non-existent vote files, so a
 status-based probe runs away to nonsense. The menu lists exactly the real votes;
-we pull the most-recent VOTES_LIMIT of them for positions.
+we pull every vote not yet stored plus the most-recent VOTES_LIMIT again for
+corrections (house_clerk_votes.rolls_to_fetch).
 
 Senate votes key each member by `lis_member_id` (e.g. "S429"), NOT Bioguide, so
 positions are staged with the LIS id and the normalizer resolves them to
@@ -26,6 +27,7 @@ Run directly: `python -m app.pipelines.senate_lis_votes`.
 from __future__ import annotations
 
 import logging
+from collections.abc import Set
 from datetime import datetime
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -33,7 +35,7 @@ from xml.etree import ElementTree as ET
 import requests
 
 from app.config import settings
-from app.pipelines.house_clerk_votes import bill_id_from_legis
+from app.pipelines.house_clerk_votes import bill_id_from_legis, rolls_to_fetch
 from app.pipelines.staging import write_json_atomic
 from app.services.bounded_http import read_body
 from app.services.safe_parse import parse_xml
@@ -161,7 +163,8 @@ def _stage(data) -> None:
     write_json_atomic(STAGING, data, indent=2)
 
 
-def run() -> int:
+def run(*, known: Set[int] = frozenset()) -> int:
+    """Stage the session's votes; ``known`` holds the stored vote numbers."""
     congress = settings.congress_number
     session = settings.congress_session
 
@@ -171,7 +174,7 @@ def run() -> int:
         logger.info("senate_lis_votes: no votes in menu yet (congress %d session %d)", congress, session)
         return 0
 
-    numbers = sorted(set(numbers), reverse=True)[: settings.votes_limit]  # newest first
+    numbers = rolls_to_fetch(numbers, known, settings.votes_limit)  # newest first
     staged: list[dict] = []
     for n in numbers:
         resp = _session.get(_vote_url(congress, session, n), headers=_HEADERS, timeout=30, stream=True)

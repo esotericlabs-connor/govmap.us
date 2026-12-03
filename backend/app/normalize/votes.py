@@ -11,8 +11,8 @@ not in the current map) are skipped and counted.
 
 Votes upsert on vote_id; each refreshed vote's positions are fully replaced,
 except a vote that resolved no positions this run keeps its stored ones.
-Inserts are chunked under Postgres' 32767 bind-parameter cap (100 House votes ×
-~435 members is ~43k rows).
+Inserts are chunked under Postgres' 32767 bind-parameter cap (a session's
+backfill can stage several hundred House votes × ~435 members).
 """
 
 from __future__ import annotations
@@ -74,6 +74,20 @@ def replaceable_vote_ids(vote_rows: list[dict], pos_rows: list[dict]) -> list[st
     one resolved position, in staging order and without duplicates."""
     with_positions = {p["vote_id"] for p in pos_rows}
     return list(dict.fromkeys(v["vote_id"] for v in vote_rows if v["vote_id"] in with_positions))
+
+
+async def known_vote_numbers(chamber: str, congress: int, session: int) -> frozenset[int]:
+    """Roll numbers already stored for one chamber's session, so the pipelines
+    pull only the missing ones (plus their newest window)."""
+    async with async_session_factory() as db:
+        rows = (
+            await db.execute(
+                select(Vote.roll_number).where(
+                    Vote.chamber == chamber, Vote.congress == congress, Vote.session == session
+                )
+            )
+        ).all()
+    return frozenset(roll for (roll,) in rows)
 
 
 async def normalize_and_load(*, include_house: bool = True, include_senate: bool = True) -> int:

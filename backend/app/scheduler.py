@@ -76,6 +76,13 @@ JOBS: list[tuple[str, Callable[[], Awaitable[None]], dict]] = [
         REFRESHERS["sponsored_bills"],
         {"trigger": "cron", "hour": 8},
     ),
+    # The complete bill list is ~80 list pages — daily at 04:05 UTC, clear of
+    # the other Congress.gov jobs, keeps the stored bill count complete.
+    (
+        "refresh_bill_index",
+        REFRESHERS["bill_index"],
+        {"trigger": "cron", "hour": 4, "minute": 5},
+    ),
     # Campaign-finance filings post on FEC monthly/quarterly schedules — daily
     # at 09:00 UTC is plenty and keeps the ~537 FEC calls off the hot path.
     (

@@ -304,6 +304,11 @@ configuring authenticated internal operations.
 The backend runs Alembic migrations before serving. Scheduled refreshes run in
 the separate `worker` service from the same image; the backend's own scheduler
 is fixed off in the Compose file, so exactly one process schedules refreshes.
+The backend image has no shell or `cat`; invoke Python commands directly and
+retrieve log files with `docker cp`. It runs as uid/gid `1000:1000`, matching
+the expected ownership from the previous image. Before updating an existing
+deployment, verify its log and worker-staging volumes and their contents are
+writable by that uid/gid; ownership may differ if changed manually.
 `SCHEDULER_ENABLED` controls the worker and defaults to `true`, preserving
 production's scheduled refreshes. Set it explicitly to `false` on
 snapshot-only test resources: the worker then logs that scheduled refreshes
@@ -337,6 +342,25 @@ Run manual refreshes in the worker:
 `docker compose exec worker python -m app.pipelines.refresh <source>` (or
 `all`). A per-source advisory lock records an overlapping run as `skipped`
 rather than loading the same source twice.
+
+Each time the worker starts it runs, in registry order, every source that has
+never completed a fully successful run (no `last_success` in
+`pipeline_status`), recorded with trigger `startup`. A new database or a source
+added by a release therefore fills at deploy time without a manual command.
+Sources that ended `partial` or `error` stay eligible and run again on the next
+start; the scheduler keeps every source current after that.
+
+To fill a new or lagging environment completely in one pass, run the bootstrap
+once in the worker:
+
+```sh
+docker compose exec worker python -m app.pipelines.refresh bootstrap
+```
+
+It runs every source in registry order (members first; the complete bill list
+before the bill backfill) and drains the nominations backlog to zero, waiting
+out the Congress.gov request budget instead of stopping. It is idempotent, can
+take hours on an empty database, and exits non-zero if any source failed.
 
 For the development resource, a "not yet loaded" FEC candidate or election
 calendar card means that no successful refresh is recorded; it does not by
@@ -451,9 +475,12 @@ python -m app.pipelines.refresh agencies federal_register govinfo_presidential n
   and the other sources are unaffected. The first run walks the whole
   collection; later runs only fetch packages modified since the checkpoint.
 - `nominations` loads civilian nominations for `CONGRESS_NUMBER` with
-  `CONGRESS_GOV_API_KEY`, at most `NOMINATIONS_DETAIL_PER_RUN` (default 150)
-  changed nominations per run, so a fresh database clears its backlog over
-  several runs; `/api/executive/overview` reports the remaining backlog.
+  `CONGRESS_GOV_API_KEY`. Each detail batch covers at most
+  `NOMINATIONS_DETAIL_PER_RUN` (default 150) changed nominations, and one run
+  repeats batches while a backlog remains, up to
+  `NOMINATIONS_MAX_BATCHES_PER_RUN` (default 4) or until the request budget is
+  spent. A fresh database catches up within a few runs (or at once with the
+  `bootstrap` command); `/api/executive/overview` reports the remaining backlog.
 
 Federal Register agencies are linked to USAspending agencies only through the
 reviewed crosswalk in `backend/app/executive_review.py`, never by name. Check

@@ -60,6 +60,21 @@ class LatestActionRaw(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class BillIndexItemRaw(BaseModel):
+    """One entry from GET /bill/{congress} kept for the complete bill index:
+    identity, title, latest action and the list's own update date (used only to
+    bound the crawl's catch-up pass)."""
+
+    congress: int
+    type: str = Field(pattern=r"^[A-Za-z]{1,7}$")
+    number: int = Field(ge=1)
+    title: str | None = None
+    updateDate: FlexDate = None
+    latestAction: LatestActionRaw | None = None
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class LawRaw(BaseModel):
     type: str | None = None
     number: str | None = None

@@ -29,27 +29,22 @@ jobs:
 
   backend-tests:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-        env:
-          POSTGRES_USER: govmap_ci
-          POSTGRES_PASSWORD: ci-only-health-test
-          POSTGRES_DB: govmap_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U govmap_ci -d govmap_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql+asyncpg://govmap_ci:ci-only-health-test@127.0.0.1:5432/govmap_ci
+      TEST_DATABASE_URL: postgresql+asyncpg://govmap:ci-only-health-test@127.0.0.1:5432/govmap
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Start patched legacy PostgreSQL
+        working-directory: .
+        env:
+          POSTGRES_PASSWORD: ci-only-health-test
+        run: |
+          if ! docker compose up --build --wait --wait-timeout 120 postgres; then
+            docker compose logs postgres
+            exit 1
+          fi
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
@@ -109,32 +104,27 @@ jobs:
   # downgrade, and a clean re-upgrade.
   backend-migrations:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-        env:
-          POSTGRES_USER: govmap_ci
-          POSTGRES_PASSWORD: ci-only-migration-test
-          POSTGRES_DB: govmap_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U govmap_ci -d govmap_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Start patched legacy PostgreSQL
+        working-directory: .
+        env:
+          POSTGRES_PASSWORD: ci-only-migration-test
+        run: |
+          if ! docker compose up --build --wait --wait-timeout 120 postgres; then
+            docker compose logs postgres
+            exit 1
+          fi
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - run: pip install -r requirements.txt
       - name: Migrate up, check drift, down to base, and up again
         run: |
-          export DATABASE_URL="postgresql+asyncpg://govmap_ci:ci-only-migration-test@127.0.0.1:5432/govmap_ci"
+          export DATABASE_URL="postgresql+asyncpg://govmap:ci-only-migration-test@127.0.0.1:5432/govmap"
           alembic upgrade head
           alembic check
           alembic downgrade base
@@ -158,29 +148,196 @@ jobs:
           docker build --build-arg SOURCE_COMMIT="$GITHUB_SHA" -t govmap-frontend:ci frontend
           docker build --build-arg SOURCE_COMMIT="$GITHUB_SHA" -f backup/Dockerfile -t govmap-backup:ci .
           docker build -t govmap-postgres:ci database
-      - name: Runtime images carry no package managers
+          docker build --target postgres-base -t govmap-postgres-legacy:ci database
+      - name: Check previous backend volume ownership
         run: |
-          docker run --rm --entrypoint sh govmap-backend:ci -c '! python -c "import pip" 2>/dev/null && ! python -c "import setuptools" 2>/dev/null'
+          docker run --rm --entrypoint sh \
+            python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 \
+            -c 'useradd -m appuser; [ "$(id -u appuser):$(id -g appuser)" = "1000:1000" ]'
+      - name: Runtime images have no installed package managers
+        run: |
+          for interpreter in python /usr/bin/python3.13; do
+            docker run --rm --entrypoint "$interpreter" govmap-backend:ci -c \
+              'import importlib.util; assert importlib.util.find_spec("pip") is None; assert importlib.util.find_spec("setuptools") is None'
+          done
           docker run --rm --entrypoint sh govmap-frontend:ci -c '! command -v npm && ! command -v npx && ! command -v yarn && ! command -v corepack'
           docker run --rm --entrypoint pgbackrest govmap-backup:ci --version
           docker run --rm --entrypoint pg_controldata govmap-backup:ci --version
           docker run --rm --entrypoint cat govmap-backup:ci /usr/local/share/govmap-recovery/source-commit.txt | grep -Fx "$GITHUB_SHA"
           docker run --rm --entrypoint pgbackrest govmap-postgres:ci --version
-      - name: Database image keeps the official PostgreSQL 16 as its only server
+      - name: Backend image migrates and runs the API and worker
         run: |
-          docker run --rm --entrypoint postgres govmap-postgres:ci --version | grep -F '(PostgreSQL) 16.'
-          docker run --rm --entrypoint sh govmap-postgres:ci -c '[ "$(find / -xdev -type f -name postgres | wc -l)" -eq 1 ]'
+          docker network create --internal govmap-image-smoke
+          docker volume create govmap-smoke-logs
+          docker volume create govmap-smoke-staging
+          # Simulate the uid/gid and private permissions of existing volumes.
+          docker run --rm -i --user 0:0 --entrypoint python \
+            --mount type=volume,source=govmap-smoke-logs,target=/old-logs \
+            --mount type=volume,source=govmap-smoke-staging,target=/old-staging \
+            govmap-backend:ci - <<'PY'
+          import os
+          from pathlib import Path
+          for directory in (Path("/old-logs"), Path("/old-staging")):
+              os.chown(directory, 1000, 1000)
+              os.chmod(directory, 0o700)
+              marker = directory / "old-image"
+              marker.write_text("retained", encoding="utf-8")
+              os.chown(marker, 1000, 1000)
+          PY
+          # Docker must also initialize new volumes with writable ownership.
+          docker run --rm -i --entrypoint python \
+            --mount type=volume,source=govmap-smoke-new-logs,target=/app/logs \
+            --mount type=volume,source=govmap-smoke-new-staging,target=/app/data/staging \
+            govmap-backend:ci - <<'PY'
+          import os
+          from pathlib import Path
+          import asyncpg, httptools, pydantic_core, uvloop, yaml
+          assert os.getuid() == 1000
+          assert not os.access("/app/app/main.py", os.W_OK)
+          for directory in (Path("/app/logs"), Path("/app/data/staging")):
+              assert directory.stat().st_uid == 1000
+              (directory / "write-check").write_text("ok", encoding="utf-8")
+          PY
+          docker run -d --name govmap-smoke-db --network govmap-image-smoke \
+            -e POSTGRES_USER=govmap -e POSTGRES_PASSWORD=ci-only-image-smoke -e POSTGRES_DB=govmap \
+            --mount type=volume,source=govmap-smoke-pgbackrest,target=/pgbackrest \
+            --health-cmd='pg_isready -h 127.0.0.1 -U govmap -d govmap' \
+            --health-interval=2s --health-timeout=3s --health-retries=30 \
+            govmap-postgres:ci
+          state=starting
+          for _ in $(seq 1 60); do
+            state="$(docker inspect --format '{{.State.Health.Status}}' govmap-smoke-db)"
+            [ "$state" = healthy ] && break
+            [ "$state" = unhealthy ] && break
+            sleep 2
+          done
+          if [ "$state" != healthy ]; then
+            docker logs govmap-smoke-db
+            exit 1
+          fi
+          database_url='postgresql+asyncpg://govmap:ci-only-image-smoke@govmap-smoke-db:5432/govmap'
+          docker run -d --name govmap-smoke-api --network govmap-image-smoke \
+            -e DATABASE_URL="$database_url" -e SCHEDULER_ENABLED=false \
+            --mount type=volume,source=govmap-smoke-logs,target=/app/logs \
+            govmap-backend:ci
+          ready=0
+          for _ in $(seq 1 90); do
+            if docker exec govmap-smoke-api python -c \
+              "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).close()" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            [ "$(docker inspect --format '{{.State.Running}}' govmap-smoke-api)" = true ] || break
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs govmap-smoke-api
+            exit 1
+          fi
+          docker exec -e EXPECTED_SHA="$GITHUB_SHA" govmap-smoke-api python -c \
+            "import json, os, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2); assert json.load(r)['commit_sha'] == os.environ['EXPECTED_SHA']"
+          docker run -d --name govmap-smoke-worker --network govmap-image-smoke \
+            -e DATABASE_URL="$database_url" -e SCHEDULER_ENABLED=false \
+            --mount type=volume,source=govmap-smoke-logs,target=/app/logs \
+            --mount type=volume,source=govmap-smoke-staging,target=/app/data/staging \
+            govmap-backend:ci python -m app.worker
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker exec govmap-smoke-worker python -c \
+              "import os, time; assert time.time() - os.stat('/tmp/govmap-worker-heartbeat').st_mtime < 120" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            [ "$(docker inspect --format '{{.State.Running}}' govmap-smoke-worker)" = true ] || break
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs govmap-smoke-worker
+            exit 1
+          fi
+          docker exec -i govmap-smoke-worker python - <<'PY'
+          from pathlib import Path
+          logs = Path("/app/logs")
+          staging = Path("/app/data/staging")
+          assert (logs / "old-image").read_text(encoding="utf-8") == "retained"
+          assert (staging / "old-image").read_text(encoding="utf-8") == "retained"
+          assert (logs / "app.log").is_file() and (logs / "worker.log").is_file()
+          (staging / "write-check").write_text("ok", encoding="utf-8")
+          PY
+          docker stop --time 30 govmap-smoke-worker >/dev/null
+          [ "$(docker inspect --format '{{.State.ExitCode}}' govmap-smoke-worker)" -eq 0 ]
+          # Keep the enabled-worker smoke check offline: its startup catch-up
+          # should find every source already successful in this disposable DB.
+          docker exec -i govmap-smoke-api python - <<'PY'
+          import asyncio
+          from datetime import UTC, datetime
+          from app.db import async_session_factory
+          from app.models.pipeline_status import PipelineStatusRow
+          from app.pipelines.refresh import REFRESHERS
+
+          async def seed():
+              async with async_session_factory() as session:
+                  session.add_all(
+                      PipelineStatusRow(source=source, last_success=datetime.now(UTC), status="ok")
+                      for source in {refresher.source for refresher in REFRESHERS.values()}
+                  )
+                  await session.commit()
+
+          asyncio.run(seed())
+          PY
+          docker run -d --name govmap-smoke-scheduled-worker --network govmap-image-smoke \
+            -e DATABASE_URL="$database_url" -e SCHEDULER_ENABLED=true \
+            --mount type=volume,source=govmap-smoke-logs,target=/app/logs \
+            --mount type=volume,source=govmap-smoke-staging,target=/app/data/staging \
+            govmap-backend:ci python -m app.worker
+          ready=0
+          for _ in $(seq 1 30); do
+            if docker exec govmap-smoke-scheduled-worker python -c \
+              "from pathlib import Path; import time; log = Path('/app/logs/worker.log').read_text(); assert time.time() - Path('/tmp/govmap-worker-heartbeat').stat().st_mtime < 120; assert 'scheduler started with' in log; assert 'startup catch-up: every source has succeeded before' in log" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            [ "$(docker inspect --format '{{.State.Running}}' govmap-smoke-scheduled-worker)" = true ] || break
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs govmap-smoke-scheduled-worker
+            exit 1
+          fi
+          docker stop --time 30 govmap-smoke-scheduled-worker >/dev/null
+          [ "$(docker inspect --format '{{.State.ExitCode}}' govmap-smoke-scheduled-worker)" -eq 0 ]
+          # A failed migration must exit instead of starting the web server.
+          docker run -d --name govmap-smoke-bad-db --network govmap-image-smoke \
+            -e DATABASE_URL='postgresql+asyncpg://govmap:invalid@127.0.0.1:1/govmap' \
+            -e SCHEDULER_ENABLED=false govmap-backend:ci
+          if ! bad_status="$(timeout 30s docker wait govmap-smoke-bad-db)"; then
+            docker logs govmap-smoke-bad-db
+            exit 1
+          fi
+          if [ "$bad_status" -eq 0 ]; then
+            echo "API startup unexpectedly succeeded with an unreachable database" >&2
+            exit 1
+          fi
+          docker stop --time 30 govmap-smoke-api govmap-smoke-db >/dev/null
+      - name: Database images keep the official PostgreSQL 16 as their only server
+        run: |
+          for image in govmap-postgres:ci govmap-postgres-legacy:ci; do
+            docker run --rm --entrypoint postgres "$image" --version | grep -F '(PostgreSQL) 16.'
+            docker run --rm --entrypoint sh "$image" -c '[ "$(find / -xdev -type f -name postgres | wc -l)" -eq 1 ]'
+          done
       - name: Save images for scanning
+        id: save_images
         run: |
           mkdir -p "$RUNNER_TEMP/scan" "$RUNNER_TEMP/grype-db"
           docker save -o "$RUNNER_TEMP/scan/backend.tar" govmap-backend:ci
           docker save -o "$RUNNER_TEMP/scan/frontend.tar" govmap-frontend:ci
           docker save -o "$RUNNER_TEMP/scan/backup.tar" govmap-backup:ci
           docker save -o "$RUNNER_TEMP/scan/postgres.tar" govmap-postgres:ci
+          docker save -o "$RUNNER_TEMP/scan/postgres-legacy.tar" govmap-postgres-legacy:ci
       - name: Scan images (gate)
         run: |
           status=0
-          for image in backend frontend backup postgres; do
+          for image in backend frontend backup postgres postgres-legacy; do
             echo "::group::grype $image"
             docker run --rm \
               -e GRYPE_DB_CACHE_DIR=/grype-db \
@@ -192,6 +349,15 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+      - name: Report all backend findings, including unfixed
+        if: ${{ !cancelled() && steps.save_images.outcome == 'success' }}
+        run: |
+          docker run --rm \
+            -e GRYPE_DB_CACHE_DIR=/grype-db \
+            -e GRYPE_CHECK_FOR_APP_UPDATE=false \
+            -v "$RUNNER_TEMP/grype-db:/grype-db" \
+            -v "$RUNNER_TEMP/scan:/scan:ro" \
+            "$GRYPE_IMAGE" "docker-archive:/scan/backend.tar"
 
   frontend-lint:
     runs-on: ubuntu-latest

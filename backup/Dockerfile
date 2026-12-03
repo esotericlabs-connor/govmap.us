@@ -4,10 +4,11 @@ FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34
 
 # PostgreSQL 16 client tools match the server; server utilities provide
 # pg_controldata, which pgBackRest needs to inspect the mounted data directory.
-# jq reads backup metadata for catch-up scheduling. The zlib floor covers
-# CVE-2026-4738 in the pinned base; Alpine carries only the newest revision.
+# jq reads backup metadata for catch-up scheduling. Version floors cover
+# CVEs in the pinned base; Alpine carries only the newest revision.
 RUN apk add --no-cache bash coreutils curl findutils flock jq pgbackrest postgresql16 postgresql16-client setpriv tar \
-    'zlib>=1.4-r0' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2'
+    'zlib>=1.4-r0' 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2' \
+    'busybox>=1.37.0-r21' 'busybox-binsh>=1.37.0-r21' 'ssl_client>=1.37.0-r21'
 
 ENV PATH="/usr/libexec/postgresql16:${PATH}" \
     HOME=/tmp
