@@ -276,6 +276,10 @@ class NominationSnapshot(BaseModel):
     listed_civilian: int = Field(ge=0)
     # Civilian nominations still waiting for detail after this run's cap.
     backlog: int = Field(ge=0)
+    # Every civilian citation the complete list named; stored nominations of
+    # this Congress outside it (e.g. a parent since partitioned) are removed.
+    # None (an older staging file) skips that pruning.
+    listed_citations: list[str] | None = None
     nominations: list[NominationRow]
 
 

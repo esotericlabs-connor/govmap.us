@@ -345,10 +345,14 @@ rather than loading the same source twice.
 
 Each time the worker starts it runs, in registry order, every source that has
 never completed a fully successful run (no `last_success` in
-`pipeline_status`), recorded with trigger `startup`. A new database or a source
-added by a release therefore fills at deploy time without a manual command.
+`pipeline_status`), plus `nominations` while its detail backlog is non-zero,
+recorded with trigger `startup`. A new database, a source added by a release,
+or an unfinished nominations backfill therefore fills at deploy time without a
+manual command (nominations in bounded batches; `bootstrap` drains fully).
 Sources that ended `partial` or `error` stay eligible and run again on the next
-start; the scheduler keeps every source current after that.
+start; the scheduler keeps every source current after that. A worker with
+`SCHEDULER_ENABLED=false` (the test environment) skips this pass, so run
+`bootstrap` there manually.
 
 To fill a new or lagging environment completely in one pass, run the bootstrap
 once in the worker:
@@ -480,7 +484,10 @@ python -m app.pipelines.refresh agencies federal_register govinfo_presidential n
   repeats batches while a backlog remains, up to
   `NOMINATIONS_MAX_BATCHES_PER_RUN` (default 4) or until the request budget is
   spent. A fresh database catches up within a few runs (or at once with the
-  `bootstrap` command); `/api/executive/overview` reports the remaining backlog.
+  `bootstrap` command); `/api/executive/overview` reports the remaining backlog
+  and the summary figures say "still syncing" until it reaches 0. Stored
+  nominations that the complete civilian list no longer names (for example, a
+  parent later split into partitions) are removed.
 
 Federal Register agencies are linked to USAspending agencies only through the
 reviewed crosswalk in `backend/app/executive_review.py`, never by name. Check

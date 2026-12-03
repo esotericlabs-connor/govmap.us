@@ -10,7 +10,8 @@ this module stays DB-free.
 
 When a nomination is partitioned (PN1272-1, PN1272-2, ...), the unpartitioned
 parent record (PN1272, part 00) is sparse and its status would be misleading,
-so it is skipped in favour of its partitions.
+so it is skipped in favour of its partitions. The snapshot carries every listed
+citation so the loader can remove stored nominations the list no longer names.
 """
 
 from __future__ import annotations
@@ -169,6 +170,7 @@ def run(*, known: Mapping[str, datetime]) -> BatchResult:
         fetched_at=fetched_at,
         listed_civilian=len(listed),
         backlog=backlog,
+        listed_citations=sorted(item.citation for item in listed),
         nominations=rows,
     )
     write_json_atomic(STAGING_PATH, snapshot.model_dump(mode="json"))

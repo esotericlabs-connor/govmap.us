@@ -267,7 +267,8 @@ jobs:
           docker stop --time 30 govmap-smoke-worker >/dev/null
           [ "$(docker inspect --format '{{.State.ExitCode}}' govmap-smoke-worker)" -eq 0 ]
           # Keep the enabled-worker smoke check offline: its startup catch-up
-          # should find every source already successful in this disposable DB.
+          # should find every source already successful and no nominations
+          # backlog in this disposable DB.
           docker exec -i govmap-smoke-api python - <<'PY'
           import asyncio
           from datetime import UTC, datetime
@@ -293,7 +294,7 @@ jobs:
           ready=0
           for _ in $(seq 1 30); do
             if docker exec govmap-smoke-scheduled-worker python -c \
-              "from pathlib import Path; import time; log = Path('/app/logs/worker.log').read_text(); assert time.time() - Path('/tmp/govmap-worker-heartbeat').stat().st_mtime < 120; assert 'scheduler started with' in log; assert 'startup catch-up: every source has succeeded before' in log" >/dev/null 2>&1; then
+              "from pathlib import Path; import time; log = Path('/app/logs/worker.log').read_text(); assert time.time() - Path('/tmp/govmap-worker-heartbeat').stat().st_mtime < 120; assert 'scheduler started with' in log; assert 'startup catch-up: every source has succeeded and nothing is backlogged' in log" >/dev/null 2>&1; then
               ready=1
               break
             fi

@@ -16,8 +16,10 @@ built for; it exits non-zero if that doesn't happen and the restart policy
 tries again. With SCHEDULER_ENABLED=false it stays idle and never connects.
 
 Once the schedule starts, a startup catch-up runs every source that has never
-succeeded (app.pipelines.refresh.catch_up_never_succeeded), so a new database
-or a newly added source fills at deploy time, recorded with trigger 'startup'.
+succeeded, plus nominations while a detail backlog remains
+(app.pipelines.refresh.catch_up_at_startup), so a new database, a newly added
+source or an unfinished nominations backfill fills at deploy time, recorded
+with trigger 'startup'.
 
 While it is working it touches HEARTBEAT_PATH every HEARTBEAT_SECONDS; the
 container healthcheck fails once the file is older than
@@ -45,7 +47,7 @@ from app import scheduler as scheduler_module
 from app.config import settings
 from app.db import engine
 from app.logging_setup import WORKER_LOG, setup_file_logging
-from app.pipelines.refresh import catch_up_never_succeeded
+from app.pipelines.refresh import catch_up_at_startup
 from app.pipelines.runs import run_trigger
 
 logger = logging.getLogger("app.worker")
@@ -144,12 +146,13 @@ async def _serve(stop: asyncio.Event, *, scheduled: bool) -> bool:
 
 async def _startup_catch_up() -> None:
     """Fill every source that has never succeeded (a new database, or a source
-    added by this release) without waiting for its scheduled fire. It runs
-    beside the schedule; the per-source advisory locks keep the two apart. A
-    failure is logged and recorded per source, never fatal to the worker."""
+    added by this release) and any nominations backlog without waiting for a
+    scheduled fire. It runs beside the schedule; the per-source advisory locks
+    keep the two apart. A failure is logged and recorded per source, never
+    fatal to the worker."""
     token = run_trigger.set("startup")
     try:
-        failed = await catch_up_never_succeeded()
+        failed = await catch_up_at_startup()
         if failed:
             logger.warning("startup catch-up finished with failures: %s", ", ".join(failed))
     except Exception:

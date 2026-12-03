@@ -93,7 +93,9 @@ function Summary({ overview }: { overview: ExecutiveOverview }) {
       <Metric
         label={`Nominations, ${ordinal(overview.nominations_congress)} Congress`}
         value={nominations.toLocaleString()}
-        detail={`${confirmed.toLocaleString()} confirmed`}
+        detail={`${confirmed.toLocaleString()} confirmed${
+          overview.nominations_backlog ? ` · ${overview.nominations_backlog.toLocaleString()} still syncing` : ""
+        }`}
         href="/executive/nominations"
       />
     </div>

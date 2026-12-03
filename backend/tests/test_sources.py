@@ -126,24 +126,34 @@ def test_bill_index_is_official_and_loads_before_the_backfill() -> None:
 
 
 @pytest.mark.parametrize(
-    ("never_succeeded", "expected"),
+    ("never_succeeded", "backlog", "expected"),
     [
-        ({"congress_nominations", "congress_bill_index"}, ["bill_index", "nominations"]),
-        (set(), None),
+        ({"congress_nominations", "congress_bill_index"}, 0, ["bill_index", "nominations"]),
+        (set(), 0, None),
+        # An earlier success doesn't make an unfinished nominations backfill complete.
+        (set(), 445, ["nominations"]),
+        ({"congress_bill_index"}, 445, ["bill_index", "nominations"]),
     ],
 )
-def test_startup_catch_up_runs_only_sources_that_never_succeeded(
-    monkeypatch: pytest.MonkeyPatch, never_succeeded: set[str], expected: list[str] | None
+def test_startup_catch_up_runs_unfinished_sources(
+    monkeypatch: pytest.MonkeyPatch,
+    never_succeeded: set[str],
+    backlog: int,
+    expected: list[str] | None,
 ) -> None:
     succeeded = set(SOURCES) - never_succeeded
     monkeypatch.setattr(refresh, "_succeeded_sources", AsyncMock(return_value=succeeded))
+    monkeypatch.setattr(refresh, "_nominations_backlog", AsyncMock(return_value=backlog))
     run = AsyncMock(return_value=[])
     monkeypatch.setattr(refresh, "run_refreshers", run)
-    assert asyncio.run(refresh.catch_up_never_succeeded()) == []
+    assert asyncio.run(refresh.catch_up_at_startup()) == []
     if expected is None:
         run.assert_not_awaited()
     else:
-        assert list(run.await_args.args[0]) == expected  # registry order
+        targets = run.await_args.args[0]
+        assert list(targets) == expected  # registry order
+        # Bounded batches at startup; only the explicit bootstrap drains.
+        assert targets["nominations"] is refresh.REFRESHERS["nominations"]
 
 
 def test_bootstrap_runs_every_source_and_drains_nominations() -> None:

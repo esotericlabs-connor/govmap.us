@@ -4,6 +4,35 @@ What's been built, in what order, and what's next. This is a living log — add 
 
 ## Build log
 
+**Step 7a — Nominations parity: backlog catch-up at deploy, delisted rows removed, partial totals labeled (awaiting CI/dev validation)**
+- Why: production reported 559 nominations (328 confirmed) and dev reported
+  857 (519 confirmed). Production's public overview reported a nominations
+  backlog of 445, so it had loaded only part of about 1,000 listed civilian
+  nominations. Production still runs `main`, which fetches one 150-nomination
+  batch per six-hour run. The `dev` release added multi-batch runs and the
+  one-time `bootstrap`; dev's scheduled refreshes are disabled, so its count
+  reflects only the manual runs made there. Both totals were partial and were
+  displayed as if complete.
+- **Deploy-time catch-up.** The worker's startup pass
+  (`catch_up_at_startup`, formerly `catch_up_never_succeeded`) also runs
+  nominations whenever a backlog remains. Previously, an earlier successful run
+  excluded it. The startup pass uses the bounded batches
+  (`NOMINATIONS_MAX_BATCHES_PER_RUN`), so a start never holds the shared
+  Congress.gov budget for hours. Only the explicit `bootstrap` drains without
+  limit.
+- **Delisted rows.** The staged snapshot now carries every civilian citation in
+  the complete list (`listed_citations`). The loader deletes stored nominations
+  for that Congress that the list no longer names, such as a parent record
+  later split into partitions. Their positions and actions cascade. An empty
+  list, or a staging file from before this change, never prunes. No migration.
+- **Labeling.** The home-page and Executive-branch nomination figures add
+  "N still syncing" while the backlog is non-zero.
+- Parity requires merging the `dev` release to `main` and redeploying, then
+  running `bootstrap` once in each environment. Dev must run it manually
+  because its scheduler is off. Compare `nominations_backlog` (0 in both) and
+  the totals afterward. No local execution, commits or deployment were
+  performed.
+
 **Image security updates (awaiting CI validation)**
 - The image scan found CVE-2026-140044 in BusyBox packages inherited by the
   backup and PostgreSQL images. Their Alpine package floors now require the

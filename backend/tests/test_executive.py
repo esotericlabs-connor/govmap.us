@@ -810,6 +810,19 @@ def test_executive_sources_load_idempotently_and_serve_their_api(
             assert await agency_normalizer.load_agencies(agencies_path) == 1
             assert await count(Agency) == 1
             assert await count(AgencyBudgetYear) == 2
+
+            # A nomination the complete list no longer names (a parent since
+            # partitioned, say) is removed with its children. An empty list
+            # never prunes.
+            for listed, remaining in ((["PN12", "PN30-1"], 2), ([], 2), (["PN12"], 1)):
+                snapshot = _nomination_snapshot().model_copy(
+                    update={"nominations": [], "listed_citations": listed}
+                )
+                nominations_path.write_text(snapshot.model_dump_json(), encoding="utf-8")
+                assert await nomination_normalizer.load_nominations(nominations_path) == 0
+                assert await count(Nomination) == remaining
+            assert await count(NominationPosition) == 1
+            assert await count(NominationAction) == 3
         finally:
             async with engine.begin() as connection:
                 await connection.run_sync(lambda sync: Base.metadata.drop_all(sync, tables=_TABLES))

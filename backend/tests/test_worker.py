@@ -214,7 +214,7 @@ def test_worker_runs_the_schedule_and_lets_a_cancelled_refresh_clean_up(
     monkeypatch.setattr(worker.settings, "scheduler_enabled", True)
     monkeypatch.setattr(worker, "expected_heads", lambda: {HEAD})
     monkeypatch.setattr(worker, "database_heads", AsyncMock(return_value={HEAD}))
-    monkeypatch.setattr(worker, "catch_up_never_succeeded", catch_up)
+    monkeypatch.setattr(worker, "catch_up_at_startup", catch_up)
     monkeypatch.setattr(scheduler_module, "scheduler", scheduler_module.new_scheduler())
     monkeypatch.setattr(scheduler_module, "JOBS", [("probe", probe, {"trigger": "date"})])
 
@@ -261,7 +261,7 @@ def test_worker_exits_nonzero_if_the_scheduler_is_not_running(
     monkeypatch.setattr(worker.settings, "scheduler_enabled", True)
     monkeypatch.setattr(worker, "expected_heads", lambda: {HEAD})
     monkeypatch.setattr(worker, "database_heads", AsyncMock(return_value={HEAD}))
-    monkeypatch.setattr(worker, "catch_up_never_succeeded", AsyncMock(return_value=[]))
+    monkeypatch.setattr(worker, "catch_up_at_startup", AsyncMock(return_value=[]))
     monkeypatch.setattr(scheduler_module, "scheduler", scheduler_module.new_scheduler())
     monkeypatch.setattr(scheduler_module, "start_scheduler", Mock())
 
