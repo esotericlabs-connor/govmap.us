@@ -1,6 +1,6 @@
 # Red Hat's Python 3.13 image carries vendor backports for CPython security
 # fixes not yet released in the upstream 3.13 image. Dependabot tracks the pin.
-FROM registry.access.redhat.com/hi/python:3.13@sha256:65e70efa53c0091518ddcca37b43204588a01595e1881f3161e628146065ee78 AS python-base
+FROM registry.access.redhat.com/hi/python:3.13@sha256:f2be5a50723455e6df015e02205d0386d88765fdca958a050d6d54b95fedf31d AS python-base
 USER 0:0
 
 # Install into a virtual environment using the exact same interpreter and
